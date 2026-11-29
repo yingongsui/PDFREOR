@@ -1,6 +1,11 @@
 name: Build Windows (desktop)
 
 on:
+  push:
+    branches:
+      - desktop
+    tags:
+      - 'desktop-v*'
   workflow_dispatch:
     inputs:
       package_format:
@@ -29,7 +34,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.2'
+          flutter-version: '3.50.1'
           channel: 'stable'
           cache: true
 
