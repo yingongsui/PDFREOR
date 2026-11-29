@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../services/pdf_thumbnail_service.dart';
+import '../../widgets/app_snackbar.dart';
 
 class SettingsSectionHeader extends StatelessWidget {
   final String title;
@@ -145,12 +146,7 @@ void showClearThumbnailCacheDialog(BuildContext hostContext) {
             Navigator.pop(dialogContext);
             await PdfThumbnailService.instance.clearAllCache();
             if (!hostContext.mounted) return;
-            ScaffoldMessenger.of(hostContext).showSnackBar(
-              const SnackBar(
-                content: Text('Thumbnail cache cleared successfully'),
-                duration: Duration(seconds: 2),
-              ),
-            );
+            showAppSnackBar(hostContext, 'Thumbnail cache cleared successfully');
           },
           child: const Text('Clear'),
         ),

@@ -27,8 +27,8 @@ extension _PdfTabContentSync on PdfTabContentState {
       final mode = settings.annotationPersistenceMode;
       final inspected = mode == AnnotationPersistenceMode.alwaysFlattened
           ? null
-          : await PdfExportService.inspectPdfDocument(
-              await _pdfFile.readAsBytes(),
+          : await PdfExportService.inspectPdfFile(
+              _pdfFile,
               prepareCleanBaseForEditable: true,
             );
       if (!mounted || token != _initGeneration) return;
@@ -119,17 +119,37 @@ extension _PdfTabContentSync on PdfTabContentState {
     final isActivelyDrawingPreview = _drawingController.activeStrokePoints != null ||
         _drawingController.activeShapeStart != null;
     final canUndoNow = _drawingController.canUndo;
+    final canRedoNow = _drawingController.canRedo;
     final dirtyNow = _hasUnsavedChanges;
 
     // During 120-240Hz stylus movement, only _ActiveAnnotationPainter repaints via activeLayerListenable.
-    // Skip rebuilding PdfTabContent and PdfViewerScreen unless undo/dirty state changed.
+    // Skip rebuilding PdfTabContent and PdfViewerScreen unless undo/redo/dirty state changed.
     if (isActivelyDrawingPreview &&
         canUndoNow == _lastCanUndo &&
+        canRedoNow == _lastCanRedo &&
         dirtyNow == _lastNotifiedDirty) {
       return;
     }
 
     _lastCanUndo = canUndoNow;
+    _lastCanRedo = canRedoNow;
+    if (_selectedShapeId != null && _drawingController.findShapeById(_selectedShapeId) == null) {
+      _selectedShapeId = null;
+    }
+    if (_selectedStrokeId != null && _drawingController.findStrokeById(_selectedStrokeId) == null) {
+      _selectedStrokeId = null;
+    }
+    if (_selectedImageId != null && _drawingController.findImageById(_selectedImageId) == null) {
+      _selectedImageId = null;
+    }
+    if (_selectedTextAnnotationId != null &&
+        _drawingController.findTextAnnotationById(_selectedTextAnnotationId) == null) {
+      _selectedTextAnnotationId = null;
+    }
+    if (_editingTextBoxId != null &&
+        _drawingController.findTextBoxById(_editingTextBoxId) == null) {
+      _editingTextBoxId = null;
+    }
     _refresh(() {});
     _notifyDirtyIfChanged();
   }

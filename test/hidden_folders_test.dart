@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfreor/screens/home/home_dialogs.dart';
@@ -124,5 +124,56 @@ void main() {
     await tester.tap(find.text('Hide Folder'));
     await tester.pumpAndSettle();
     expect(hidFolder, isTrue);
+  });
+
+  test('PdfScannerService.resolvePickedDirectoryUri resolves file and Android SAF tree URIs', () {
+    expect(
+      PdfScannerService.resolvePickedDirectoryUri(
+        Uri.directory('/tmp/My PDFs'),
+      ),
+      '/tmp/My PDFs',
+    );
+    expect(
+      PdfScannerService.resolvePickedDirectoryUri(
+        Uri.parse('content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FMy%20PDFs'),
+      ),
+      '/storage/emulated/0/Documents/My PDFs',
+    );
+    expect(
+      PdfScannerService.resolvePickedDirectoryUri(
+        Uri.parse('content://com.android.externalstorage.documents/tree/primary%3A'),
+      ),
+      '/storage/emulated/0',
+    );
+    expect(
+      PdfScannerService.resolvePickedDirectoryUri(
+        Uri.parse('content://com.android.externalstorage.documents/tree/home%3AReports'),
+      ),
+      '/storage/emulated/0/Documents/Reports',
+    );
+    expect(
+      PdfScannerService.resolvePickedDirectoryUri(
+        Uri.parse('content://com.android.externalstorage.documents/tree/1234-5678%3ABooks%2FMath'),
+      ),
+      '/storage/1234-5678/Books/Math',
+    );
+    expect(
+      PdfScannerService.resolvePickedDirectoryUri(
+        Uri.parse('content://com.android.providers.downloads.documents/tree/downloads'),
+      ),
+      '/storage/emulated/0/Download',
+    );
+    expect(
+      PdfScannerService.resolvePickedDirectoryUri(
+        Uri.parse('content://com.android.providers.downloads.documents/tree/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2FWork'),
+      ),
+      '/storage/emulated/0/Download/Work',
+    );
+    expect(
+      PdfScannerService.resolvePickedDirectoryUri(
+        Uri.parse('content://com.google.android.apps.docs.storage/tree/abc123'),
+      ),
+      isNull,
+    );
   });
 }

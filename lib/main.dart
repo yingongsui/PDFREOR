@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'screens/home_screen.dart';
 import 'services/editor_settings_service.dart';
+import 'services/pdf_scanner_service.dart';
 import 'services/pdf_system_font_service.dart';
 import 'services/pdf_tab_manager.dart';
 import 'services/reading_progress_service.dart';
@@ -14,6 +15,10 @@ void main() async {
     pdfrxFlutterInitialize()
         .then((_) => PdfSystemFontService.instance.init())
         .catchError((e) => debugPrint('Font service init warning: $e')),
+    PdfScannerService.instance
+        .loadLibraryBootstrap()
+        .then<void>((_) {})
+        .catchError((e) => debugPrint('Library bootstrap init warning: $e')),
     PdfTabManager.instance
         .init()
         .catchError((e) => debugPrint('Tab manager init warning: $e')),

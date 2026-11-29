@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:pdfrx/pdfrx.dart' as pdfrx;
@@ -17,6 +17,7 @@ import '../../services/pdf_system_font_service.dart';
 import '../../services/pdf_tab_manager.dart';
 import '../../services/pdf_thumbnail_service.dart';
 import '../../services/reading_progress_service.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/pass_through_stack.dart';
 import '../../widgets/pdf_annotation_property_bar.dart';
 import '../../widgets/pdf_editor_canvas.dart';
@@ -145,6 +146,7 @@ class PdfTabContentState extends State<PdfTabContent> {
   bool _isSaving = false;
 
   bool _lastCanUndo = false;
+  bool _lastCanRedo = false;
   bool _lastNotifiedDirty = false;
   int _initialPageNumber = 1;
   bool _isDocumentLoaded = false;
@@ -408,6 +410,7 @@ class PdfTabContentState extends State<PdfTabContent> {
     _pagesCount = math.max(1, _initialPageNumber);
     _drawingController = DrawingController();
     _drawingController.addListener(_onDrawingControllerChanged);
+    HardwareKeyboard.instance.addHandler(_handleHardwareKeyEvent);
     EditorSettingsService.settingsNotifier.addListener(_onExternalSettingsChanged);
 
     if (widget.initialStylusConnected) {
@@ -464,6 +467,7 @@ class PdfTabContentState extends State<PdfTabContent> {
     _originalBaseBytes = null;
     _loadingWatchdogTimer?.cancel();
     EditorSettingsService.settingsNotifier.removeListener(_onExternalSettingsChanged);
+    HardwareKeyboard.instance.removeHandler(_handleHardwareKeyEvent);
     _textSearcher?.dispose();
     _textSearcher = null;
     _searchController.dispose();
@@ -476,6 +480,38 @@ class PdfTabContentState extends State<PdfTabContent> {
     super.dispose();
   }
 
+
+  bool _handleHardwareKeyEvent(KeyEvent event) {
+    if (!mounted || event is! KeyDownEvent) return false;
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    if (PdfTabManager.instance.activeFile?.path != widget.file.path) return false;
+    if (_searchFocusNode.hasFocus || _editingTextBoxId != null) return false;
+
+    final isCtrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+    if (!isCtrlOrMeta) return false;
+    final isShift = HardwareKeyboard.instance.isShiftPressed;
+
+    if (event.logicalKey == LogicalKeyboardKey.keyZ) {
+      if (isShift) {
+        if (_drawingController.canRedo) {
+          _drawingController.redo();
+          return true;
+        }
+      } else {
+        if (_drawingController.canUndo) {
+          _drawingController.undo();
+          return true;
+        }
+      }
+    } else if (event.logicalKey == LogicalKeyboardKey.keyY && !isShift) {
+      if (_drawingController.canRedo) {
+        _drawingController.redo();
+        return true;
+      }
+    }
+    return false;
+  }
 
   void _refresh([VoidCallback? fn]) {
     if (mounted) {

@@ -1,5 +1,6 @@
+import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../controllers/drawing_controller.dart';
 import '../models/editor_models.dart';
 import '../services/editor_settings_service.dart';
@@ -83,15 +84,96 @@ class PdfEditorCanvas extends StatefulWidget {
   State<PdfEditorCanvas> createState() => _PdfEditorCanvasState();
 }
 
+class _CullWindowNotifier extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
 class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
   late Listenable _savedPaintListenable;
   late Listenable _activePaintListenable;
   final SavedLayerPictureCache _pictureCache = SavedLayerPictureCache();
+  final _CullWindowNotifier _cullNotifier = _CullWindowNotifier();
+  Size _lastViewportSize = Size.zero;
+  Rect? _cachedMountWindow;
 
   @override
   void initState() {
     super.initState();
     _rebuildPaintListenables();
+    widget.transformationController?.addListener(_onTransformChangedForCulling);
+  }
+
+  Rect? _computeVisibleDocRect(Size viewportSize) {
+    final tc = widget.transformationController;
+    if (tc == null || viewportSize.width <= 0 || viewportSize.height <= 0) {
+      return null;
+    }
+    final p1 = tc.toScene(Offset.zero);
+    final p2 = tc.toScene(Offset(viewportSize.width, viewportSize.height));
+    return Rect.fromPoints(p1, p2);
+  }
+
+  Rect _expandToMountWindow(Rect visibleDocRect) {
+    final padX = math.max(320.0, visibleDocRect.width * 0.75);
+    final padY = math.max(700.0, visibleDocRect.height * 1.15);
+    return Rect.fromLTRB(
+      visibleDocRect.left - padX,
+      visibleDocRect.top - padY,
+      visibleDocRect.right + padX,
+      visibleDocRect.bottom + padY,
+    );
+  }
+
+  void _onTransformChangedForCulling() {
+    final visible = _computeVisibleDocRect(_lastViewportSize);
+    if (visible == null) {
+      if (_cachedMountWindow != null) {
+        _cachedMountWindow = null;
+        _cullNotifier.notify();
+      }
+      return;
+    }
+    final current = _cachedMountWindow;
+    final preload = visible.inflate(120.0);
+    final outOfBounds = current == null ||
+        current.left > preload.left ||
+        current.top > preload.top ||
+        current.right < preload.right ||
+        current.bottom < preload.bottom ||
+        current.width > visible.width * 6.0 ||
+        current.height > visible.height * 6.0;
+    if (outOfBounds) {
+      _cachedMountWindow = _expandToMountWindow(visible);
+      _cullNotifier.notify();
+    }
+  }
+
+  bool _isShapeInWindow(DrawnShape shape, Rect? window) {
+    if (window == null || shape.id == _selectedShapeId) return true;
+    final bounds = Rect.fromPoints(shape.start, shape.end).inflate(shape.strokeWidth + 48.0);
+    return window.overlaps(bounds);
+  }
+
+  bool _isImageInWindow(DrawnImage img, Rect? window) {
+    if (window == null || img.id == _selectedImageId) return true;
+    final bounds = Rect.fromLTWH(
+      img.position.dx,
+      img.position.dy,
+      math.max(1.0, img.width),
+      math.max(1.0, img.height),
+    ).inflate(48.0);
+    return window.overlaps(bounds);
+  }
+
+  bool _isTextBoxInWindow(DrawnTextBox tb, Rect? window) {
+    if (window == null || tb.id == widget.editingTextBoxId) return true;
+    final estW = tb.width ?? (tb.text.length * tb.fontSize * 0.7).clamp(160.0, 800.0);
+    final explicitLines = '\n'.allMatches(tb.text).length + 1;
+    final wrappedLines = estW > 0 ? ((tb.text.length * tb.fontSize * 0.65) / estW).ceil() : 1;
+    final totalLines = math.max(explicitLines, explicitLines + wrappedLines - 1);
+    final estH = math.max(80.0, totalLines * tb.fontSize * 2.2 + 64.0);
+    final bounds = Rect.fromLTWH(tb.position.dx, tb.position.dy, estW, estH).inflate(64.0);
+    return window.overlaps(bounds);
   }
 
   void _rebuildPaintListenables() {
@@ -241,6 +323,11 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
     if (widget.controller != oldWidget.controller) {
       _pictureCache.invalidate();
     }
+    if (widget.transformationController != oldWidget.transformationController) {
+      oldWidget.transformationController?.removeListener(_onTransformChangedForCulling);
+      widget.transformationController?.addListener(_onTransformChangedForCulling);
+      _cachedMountWindow = null;
+    }
     if (widget.controller != oldWidget.controller ||
         widget.transformationController != oldWidget.transformationController) {
       _rebuildPaintListenables();
@@ -249,6 +336,8 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
 
   @override
   void dispose() {
+    widget.transformationController?.removeListener(_onTransformChangedForCulling);
+    _cullNotifier.dispose();
     _pictureCache.dispose();
     super.dispose();
   }
@@ -300,103 +389,136 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
             ),
           ),
         ),
-        // 2-4. Interactive widget annotations
+        // 2-4. Interactive widget annotations (with hysteresis viewport culling)
         if (hasWidgetAnnotations)
-          AnimatedBuilder(
-            animation: widget.transformationController ?? const AlwaysStoppedAnimation(null),
-            builder: (context, child) {
-              final matrix = widget.transformationController?.value ?? Matrix4.identity();
-              return Transform(
-                transform: matrix,
-                alignment: Alignment.topLeft,
-                child: child,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final viewSize = Size(constraints.maxWidth, constraints.maxHeight);
+              if (_lastViewportSize != viewSize) {
+                _lastViewportSize = viewSize;
+                final visible = _computeVisibleDocRect(viewSize);
+                _cachedMountWindow = visible != null ? _expandToMountWindow(visible) : null;
+              } else if (_cachedMountWindow == null && widget.transformationController != null) {
+                final visible = _computeVisibleDocRect(viewSize);
+                if (visible != null) {
+                  _cachedMountWindow = _expandToMountWindow(visible);
+                }
+              }
+
+              return AnimatedBuilder(
+                animation: widget.transformationController ?? const AlwaysStoppedAnimation(null),
+                builder: (context, child) {
+                  final matrix = widget.transformationController?.value ?? Matrix4.identity();
+                  return Transform(
+                    transform: matrix,
+                    alignment: Alignment.topLeft,
+                    child: child,
+                  );
+                },
+                child: ListenableBuilder(
+                  listenable: _cullNotifier,
+                  builder: (context, _) {
+                    final window = _cachedMountWindow;
+                    return DocumentStack(
+                      fit: StackFit.expand,
+                      clipBehavior: Clip.none,
+                      children: [
+                        if (selectedStroke != null)
+                          Positioned.fill(
+                            child: ListenableBuilder(
+                              listenable: widget.controller.savedLayerListenable,
+                              builder: (context, _) => _buildSelectedStrokeOverlay(selectedStroke),
+                            ),
+                          ),
+                        for (final shape in widget.controller.shapes)
+                          if (_isShapeInWindow(shape, window)) _buildShapeWidget(shape),
+                        for (final img in widget.controller.images)
+                          if (_isImageInWindow(img, window))
+                            Positioned(
+                              key: ValueKey('img_pos_${img.id}'),
+                              left: img.position.dx,
+                              top: img.position.dy,
+                              child: ImageCanvasItem(
+                                key: ValueKey('img_${img.id}'),
+                                image: img,
+                                isSelected: widget.onSelectedImageChanged != null
+                                    ? _selectedImageId == img.id
+                                    : null,
+                                transformationController: widget.transformationController,
+                                onSelect: widget.onSelectedImageChanged != null
+                                    ? () => _setSelectedImage(img.id)
+                                    : null,
+                                onDeselect: widget.onSelectedImageChanged != null
+                                    ? () {
+                                        if (_selectedImageId == img.id) {
+                                          _setSelectedImage(null);
+                                        }
+                                      }
+                                    : null,
+                                onUpdate: (newPos, newW, newH) {
+                                  img.position = newPos;
+                                  img.width = newW;
+                                  img.height = newH;
+                                  widget.controller.updateImage(img);
+                                },
+                                onModificationCommitted: (oldPos, oldW, oldH) {
+                                  widget.controller.recordImageModification(
+                                    img,
+                                    oldPos,
+                                    oldW,
+                                    oldH,
+                                  );
+                                },
+                                onDelete: () {
+                                  if (_selectedImageId == img.id) {
+                                    _setSelectedImage(null);
+                                  }
+                                  widget.controller.deleteImage(img.id);
+                                },
+                              ),
+                            ),
+                        for (final tb in widget.controller.textBoxes)
+                          if (_isTextBoxInWindow(tb, window))
+                            Positioned(
+                              key: ValueKey(tb.id),
+                              left: tb.position.dx,
+                              top: tb.position.dy,
+                              child: TextBoxCanvasItem(
+                                key: ValueKey('tb_${tb.id}'),
+                                textBox: tb,
+                                textBoxFont: widget.textBoxFont,
+                                transformationController: widget.transformationController,
+                                isEditing: widget.editingTextBoxId == tb.id,
+                                onStartEditing: () => widget.onEditingTextBoxChanged?.call(tb.id),
+                                onFinishEditing: () => widget.onEditingTextBoxChanged?.call(null),
+                                onUpdate: (newText, newPos, newFontSize, newWidth) {
+                                  tb.text = newText;
+                                  tb.position = newPos;
+                                  tb.fontSize = newFontSize;
+                                  tb.width = newWidth;
+                                  widget.controller.updateTextBox(tb);
+                                },
+                                onLayoutModificationCommitted: (oldPos, oldWidth) {
+                                  widget.controller.recordTextBoxLayoutModification(
+                                    tb,
+                                    oldPos,
+                                    oldWidth,
+                                  );
+                                },
+                                onDelete: () {
+                                  if (widget.editingTextBoxId == tb.id) {
+                                    widget.onEditingTextBoxChanged?.call(null);
+                                  }
+                                  widget.controller.deleteTextBox(tb.id);
+                                },
+                              ),
+                            ),
+                      ],
+                    );
+                  },
+                ),
               );
             },
-            child: DocumentStack(
-              fit: StackFit.expand,
-              clipBehavior: Clip.none,
-              children: [
-                if (selectedStroke != null)
-                  Positioned.fill(
-                    child: ListenableBuilder(
-                      listenable: widget.controller.savedLayerListenable,
-                      builder: (context, _) => _buildSelectedStrokeOverlay(selectedStroke),
-                    ),
-                  ),
-                for (final shape in widget.controller.shapes)
-                  _buildShapeWidget(shape),
-                for (final img in widget.controller.images)
-                  Positioned(
-                    key: ValueKey('img_pos_${img.id}'),
-                    left: img.position.dx,
-                    top: img.position.dy,
-                    child: ImageCanvasItem(
-                      key: ValueKey('img_${img.id}'),
-                      image: img,
-                      isSelected: widget.onSelectedImageChanged != null
-                          ? _selectedImageId == img.id
-                          : null,
-                      transformationController: widget.transformationController,
-                      onSelect: widget.onSelectedImageChanged != null
-                          ? () => _setSelectedImage(img.id)
-                          : null,
-                      onDeselect: widget.onSelectedImageChanged != null
-                          ? () {
-                              if (_selectedImageId == img.id) {
-                                _setSelectedImage(null);
-                              }
-                            }
-                          : null,
-                      onUpdate: (newPos, newW, newH) {
-                        img.position = newPos;
-                        img.width = newW;
-                        img.height = newH;
-                        widget.controller.updateImage(img);
-                      },
-                      onModificationCommitted: (oldPos, oldW, oldH) {
-                        widget.controller.recordImageModification(img, oldPos, oldW, oldH);
-                      },
-                      onDelete: () {
-                        if (_selectedImageId == img.id) {
-                          _setSelectedImage(null);
-                        }
-                        widget.controller.deleteImage(img.id);
-                      },
-                    ),
-                  ),
-                for (final tb in widget.controller.textBoxes)
-                  Positioned(
-                    key: ValueKey(tb.id),
-                    left: tb.position.dx,
-                    top: tb.position.dy,
-                    child: TextBoxCanvasItem(
-                      key: ValueKey('tb_${tb.id}'),
-                      textBox: tb,
-                      textBoxFont: widget.textBoxFont,
-                      transformationController: widget.transformationController,
-                      isEditing: widget.editingTextBoxId == tb.id,
-                      onStartEditing: () => widget.onEditingTextBoxChanged?.call(tb.id),
-                      onFinishEditing: () => widget.onEditingTextBoxChanged?.call(null),
-                      onUpdate: (newText, newPos, newFontSize, newWidth) {
-                        tb.text = newText;
-                        tb.position = newPos;
-                        tb.fontSize = newFontSize;
-                        tb.width = newWidth;
-                        widget.controller.updateTextBox(tb);
-                      },
-                      onLayoutModificationCommitted: (oldPos, oldWidth) {
-                        widget.controller.recordTextBoxLayoutModification(tb, oldPos, oldWidth);
-                      },
-                      onDelete: () {
-                        if (widget.editingTextBoxId == tb.id) {
-                          widget.onEditingTextBoxChanged?.call(null);
-                        }
-                        widget.controller.deleteTextBox(tb.id);
-                      },
-                    ),
-                  ),
-              ],
-            ),
           ),
         // Top banner for one-shot shape drawing
         if (widget.oneShotShape != null)

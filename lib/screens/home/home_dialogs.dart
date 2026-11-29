@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../models/pdf_file_info.dart';
+import '../../widgets/app_snackbar.dart';
 
 class SheetDragHandle extends StatelessWidget {
   final EdgeInsetsGeometry margin;
@@ -133,9 +134,7 @@ void showPdfFileDetailsDialog(BuildContext context, PdfFileInfo file) {
         TextButton.icon(
           onPressed: () {
             Clipboard.setData(ClipboardData(text: file.path));
-            ScaffoldMessenger.of(dialogContext).showSnackBar(
-              const SnackBar(content: Text('Path copied to clipboard')),
-            );
+            showAppSnackBar(dialogContext, 'Path copied to clipboard');
           },
           icon: const Icon(Icons.copy, size: 16),
           label: const Text('Copy Path'),
@@ -380,12 +379,7 @@ void showPdfFolderContextMenu(
                   onTap: () {
                     Navigator.pop(sheetContext);
                     Clipboard.setData(ClipboardData(text: folderPath));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Folder path copied to clipboard'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
+                    showAppSnackBar(context, 'Folder path copied to clipboard');
                   },
                 ),
               if (canHide)

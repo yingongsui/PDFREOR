@@ -14,6 +14,29 @@ class PdfFileInfo {
     required this.lastModified,
   });
 
+  Map<String, dynamic> toJson() => {
+        'path': path,
+        'name': name,
+        'sizeInBytes': sizeInBytes,
+        'lastModified': lastModified.millisecondsSinceEpoch,
+      };
+
+  factory PdfFileInfo.fromJson(Map<String, dynamic> json) {
+    final rawPath = json['path']?.toString() ?? '';
+    final rawName = json['name']?.toString() ?? '';
+    final fallbackName = p.basename(rawPath);
+    return PdfFileInfo(
+      path: rawPath,
+      name: rawName.isNotEmpty
+          ? rawName
+          : (fallbackName.isNotEmpty ? fallbackName : 'document.pdf'),
+      sizeInBytes: (json['sizeInBytes'] as num?)?.toInt() ?? 0,
+      lastModified: json['lastModified'] is num
+          ? DateTime.fromMillisecondsSinceEpoch((json['lastModified'] as num).toInt())
+          : DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
+
   factory PdfFileInfo.fromFile(File file) {
     int size = 0;
     DateTime modified = DateTime.now();

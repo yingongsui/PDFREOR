@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
@@ -10,6 +10,7 @@ import '../services/pdf_scanner_service.dart';
 import '../services/pdf_tab_manager.dart';
 import '../services/pdf_thumbnail_service.dart';
 import '../services/reading_progress_service.dart';
+import '../widgets/app_snackbar.dart';
 import '../widgets/pdf_list_tile.dart';
 import '../widgets/pdf_thumbnail_card.dart';
 import 'home/home_dialogs.dart';
@@ -39,6 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<MapEntry<String, List<PdfFileInfo>>>? _cachedGroupedEntries;
 
   bool _isLoading = false;
+  bool _isScanInFlight = false;
   bool _hasPermission = true;
   String _scanStatusText = '';
   bool _isViewerRouteOpen = false;
@@ -60,7 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadPreferences();
+    _bootstrapAndScan();
     PdfTabManager.instance.addListener(_onTabStateChanged);
     _intentChannel.setMethodCallHandler(_handleIntentChannelCall);
     _intentChannel.invokeMethod<String>('consumeInitialPdfPath').then((path) {
@@ -70,7 +72,12 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
     }).catchError((_) {});
-    _checkPermissionAndScan();
+  }
+
+  Future<void> _bootstrapAndScan() async {
+    await _loadPreferences();
+    if (!mounted) return;
+    await _checkPermissionAndScan();
   }
 
   Future<void> _handleIntentChannelCall(MethodCall call) async {
@@ -96,6 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
           }
           _applyFilterAndSort();
         });
+        _scannerService.saveCachedFiles(_allFiles).ignore();
       }
       if (_isViewerRouteOpen) {
         PdfTabManager.instance.openTab(info);
@@ -107,22 +115,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadPreferences() async {
     try {
-      final collapsed = await _scannerService.getCollapsedFolders();
-      final hidden = await _scannerService.getHiddenFolders();
-      final folderSortStr = await _scannerService.getFolderSort();
-      final fileSortStr = await _scannerService.getFileSort();
+      final bootstrap = await _scannerService.loadLibraryBootstrap();
 
-      final fSort = FolderSortType.values.asNameMap()[folderSortStr] ?? FolderSortType.nameAsc;
-      final sSort = SortType.values.asNameMap()[fileSortStr] ?? SortType.dateDesc;
+      final fSort =
+          FolderSortType.values.asNameMap()[bootstrap.folderSort] ?? FolderSortType.nameAsc;
+      final sSort = SortType.values.asNameMap()[bootstrap.fileSort] ?? SortType.dateDesc;
 
       if (mounted) {
         setState(() {
-          _collapsedFolders.clear();
-          _collapsedFolders.addAll(collapsed);
-          _hiddenFolders.clear();
-          _hiddenFolders.addAll(hidden);
+          _collapsedFolders
+            ..clear()
+            ..addAll(bootstrap.collapsedFolders);
+          _hiddenFolders
+            ..clear()
+            ..addAll(bootstrap.hiddenFolders);
           _folderSortType = fSort;
           _sortType = sSort;
+          if (_allFiles.isEmpty && bootstrap.cachedFiles.isNotEmpty) {
+            _allFiles = bootstrap.cachedFiles;
+          }
           _applyFilterAndSort();
         });
       }

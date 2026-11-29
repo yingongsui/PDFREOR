@@ -9,17 +9,13 @@ extension _HomeScreenActions on _HomeScreenState {
     SnackBarAction? action,
   }) {
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    if (replaceCurrent) {
-      messenger.hideCurrentSnackBar();
-    }
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: backgroundColor,
-        duration: duration,
-        action: action,
-      ),
+    showAppSnackBar(
+      context,
+      message,
+      backgroundColor: backgroundColor,
+      duration: duration,
+      replaceCurrent: replaceCurrent,
+      action: action,
     );
   }
 
@@ -43,7 +39,7 @@ extension _HomeScreenActions on _HomeScreenState {
     });
 
     if (granted) {
-      _startScan();
+      _startScan(silent: _allFiles.isNotEmpty);
     } else {
       // Prompt for permission automatically once
       final requestResult = await _scannerService.requestStoragePermission();
@@ -52,7 +48,7 @@ extension _HomeScreenActions on _HomeScreenState {
         _hasPermission = requestResult;
       });
       if (requestResult) {
-        _startScan();
+        _startScan(silent: _allFiles.isNotEmpty);
       }
     }
   }
@@ -93,32 +89,46 @@ extension _HomeScreenActions on _HomeScreenState {
     }
   }
 
-  Future<void> _startScan() async {
-    if (_isLoading) return;
+  Future<void> _startScan({bool silent = false}) async {
+    if (_isScanInFlight) return;
+    _isScanInFlight = true;
 
-    _refresh(() {
-      _isLoading = true;
-      _scanStatusText = 'Scanning device storage...';
-    });
+    if (!silent) {
+      _refresh(() {
+        _isLoading = true;
+        _scanStatusText = 'Scanning device storage...';
+      });
+    }
 
     try {
       final files = await _scannerService.scanStorage();
 
       if (mounted) {
-        _refresh(() {
-          _allFiles = files;
-          _isLoading = false;
-          _applyFilterAndSort();
-        });
+        final hasListChanged = !PdfScannerService.areFileListsIdentical(_allFiles, files);
+        if (!silent || hasListChanged || _isLoading) {
+          _refresh(() {
+            if (hasListChanged) {
+              _allFiles = files;
+              _applyFilterAndSort();
+            }
+            _isLoading = false;
+          });
+        }
       }
     } catch (e, stack) {
       debugPrint('Scan error: $e\n$stack');
       if (mounted) {
-        _refresh(() {
-          _isLoading = false;
-        });
-        _showHomeSnackBar('Scan error: $e');
+        if (_isLoading) {
+          _refresh(() {
+            _isLoading = false;
+          });
+        }
+        if (!silent) {
+          _showHomeSnackBar('Scan error: $e');
+        }
       }
+    } finally {
+      _isScanInFlight = false;
     }
   }
 
@@ -147,6 +157,7 @@ extension _HomeScreenActions on _HomeScreenState {
           _isLoading = false;
           _applyFilterAndSort();
         });
+        _scannerService.saveCachedFiles(_allFiles).ignore();
         _showHomeSnackBar('Found ${files.length} PDF files');
       }
     } catch (e) {
@@ -168,6 +179,7 @@ extension _HomeScreenActions on _HomeScreenState {
         _mergeDiscoveredFiles(files);
         _applyFilterAndSort();
       });
+      _scannerService.saveCachedFiles(_allFiles).ignore();
       _showHomeSnackBar('Imported ${files.length} files');
     }
   }
@@ -308,6 +320,7 @@ extension _HomeScreenActions on _HomeScreenState {
         }
         _applyFilterAndSort();
       });
+      _scannerService.saveCachedFiles(_allFiles).ignore();
 
       _showHomeSnackBar(
         'Renamed to "$newFileName"',
@@ -597,6 +610,7 @@ extension _HomeScreenActions on _HomeScreenState {
           _selectedFilePaths.clear();
           _applyFilterAndSort();
         });
+        _scannerService.saveCachedFiles(_allFiles).ignore();
       }
     }
   }

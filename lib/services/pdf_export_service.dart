@@ -3,7 +3,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 import '../controllers/drawing_controller.dart';
 import 'annotation_persistence_codec.dart';
@@ -329,7 +329,147 @@ class PdfExportService {
     return null;
   }
 
-  /// Builds exported PDF bytes and atomically writes them to [file].
+  // Uncompressed stream-dictionary markers guaranteed outside PDF 1.5 /ObjStm:
+  // - 'application#2Fgzip': written on EmbeddedFile stream (/Subtype /application#2Fgzip)
+  // - 'PdfreorAnnV1': written on annotated page content streams (/PdfreorAnnV1 1)
+  // - 'pdfreor_annotations_v1': written on Filespec when /ObjStm is not used
+  static final List<Uint8List> _editableCandidateMarkers = [
+    Uint8List.fromList('application#2Fgzip'.codeUnits),
+    Uint8List.fromList(kPdfreorStreamMarkerKey.codeUnits),
+    Uint8List.fromList('pdfreor_annotations_v1'.codeUnits),
+  ];
+  static final int _maxEditableMarkerLength = _editableCandidateMarkers
+      .map((m) => m.length)
+      .reduce(math.max);
+
+  static bool _containsPattern(Uint8List haystack, int length, Uint8List needle) {
+    final nLen = needle.length;
+    if (nLen == 0 || length < nLen) return false;
+    final first = needle[0];
+    final last = needle[nLen - 1];
+    final limit = length - nLen;
+    for (int i = 0; i <= limit; i++) {
+      if (haystack[i] != first || haystack[i + nLen - 1] != last) continue;
+      bool match = true;
+      for (int j = 1; j < nLen - 1; j++) {
+        if (haystack[i + j] != needle[j]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) return true;
+    }
+    return false;
+  }
+
+  static bool _containsAnyEditableMarker(Uint8List bytes, int length) {
+    for (final marker in _editableCandidateMarkers) {
+      if (_containsPattern(bytes, length, marker)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Streams through [file] using a small fixed-size buffer (256 KB) to check
+  /// whether it contains any PDFREOR editable stream/attachment marker without
+  /// loading multi-hundred-MB PDFs into memory.
+  @visibleForTesting
+  static bool fileContainsEditableMarkerSync(
+    File file, {
+    int chunkSize = 256 * 1024,
+  }) {
+    final raf = file.openSync(mode: FileMode.read);
+    try {
+      final overlap = _maxEditableMarkerLength;
+      final effectiveChunk = math.max(chunkSize, overlap * 2);
+      final buffer = Uint8List(effectiveChunk + overlap);
+      int carry = 0;
+
+      while (true) {
+        final bytesRead = raf.readIntoSync(buffer, carry, carry + effectiveChunk);
+        if (bytesRead <= 0) break;
+        final total = carry + bytesRead;
+        if (_containsAnyEditableMarker(buffer, total)) {
+          return true;
+        }
+        if (bytesRead < effectiveChunk) break;
+        carry = math.min(overlap - 1, total);
+        buffer.setRange(0, carry, buffer, total - carry);
+      }
+      return false;
+    } finally {
+      raf.closeSync();
+    }
+  }
+
+  static PdfInspectResult _inspectPdfBytesSync(
+    Uint8List fileBytes, {
+    required bool prepareCleanBaseForEditable,
+  }) {
+    sf.PdfDocument? doc;
+    try {
+      doc = sf.PdfDocument(inputBytes: fileBytes);
+      final gzBytes = PdfEditableLayerHelper.extractAnnotationAttachmentBytes(doc);
+      if (gzBytes == null) {
+        return const PdfInspectResult(hasEditablePayload: false);
+      }
+      final bundle = AnnotationPersistenceCodec.decodeGzip(gzBytes);
+      if (bundle == null || bundle.pageCount != doc.pages.count) {
+        return const PdfInspectResult(hasEditablePayload: false);
+      }
+
+      Uint8List? cleanBaseBytes;
+      if (prepareCleanBaseForEditable) {
+        final stripped = PdfEditableLayerHelper.stripAnnotationStreams(doc);
+        final removed = PdfEditableLayerHelper.removeAnnotationAttachments(doc);
+        if (stripped || removed) {
+          geom.configurePdfSaveStructure(
+            doc,
+            disableIncrementalUpdate: fileBytes.length <= 25 * 1024 * 1024,
+          );
+          cleanBaseBytes = Uint8List.fromList(doc.saveAsBytesSync());
+        } else {
+          cleanBaseBytes = fileBytes;
+        }
+      }
+
+      return PdfInspectResult(
+        hasEditablePayload: true,
+        bundle: bundle,
+        cleanBaseBytes: cleanBaseBytes,
+      );
+    } catch (_) {
+      return const PdfInspectResult(hasEditablePayload: false);
+    } finally {
+      doc?.dispose();
+    }
+  }
+
+  /// Inspects [file] in a background isolate. Performs a 256 KB streaming marker
+  /// check first so large ordinary PDFs skip full-file memory allocation and
+  /// Syncfusion parsing entirely.
+  static Future<PdfInspectResult> inspectPdfFile(
+    File file, {
+    required bool prepareCleanBaseForEditable,
+  }) {
+    final filePath = file.path;
+    return Isolate.run(() {
+      final f = File(filePath);
+      if (!f.existsSync()) {
+        throw PathNotFoundException(filePath, const OSError('File does not exist'));
+      }
+      if (!fileContainsEditableMarkerSync(f)) {
+        return const PdfInspectResult(hasEditablePayload: false);
+      }
+      final bytes = f.readAsBytesSync();
+      return _inspectPdfBytesSync(
+        bytes,
+        prepareCleanBaseForEditable: prepareCleanBaseForEditable,
+      );
+    });
+  }
+
   /// Inspects PDF bytes in an isolate to detect embedded Advanced editable annotations.
   /// When [prepareCleanBaseForEditable] is true and a valid payload exists, strips
   /// our tagged annotation streams and attachment to return clean base PDF bytes.
@@ -338,44 +478,13 @@ class PdfExportService {
     required bool prepareCleanBaseForEditable,
   }) {
     return Isolate.run(() {
-      sf.PdfDocument? doc;
-      try {
-        doc = sf.PdfDocument(inputBytes: fileBytes);
-        final gzBytes =
-            PdfEditableLayerHelper.extractAnnotationAttachmentBytes(doc);
-        if (gzBytes == null) {
-          return const PdfInspectResult(hasEditablePayload: false);
-        }
-        final bundle = AnnotationPersistenceCodec.decodeGzip(gzBytes);
-        if (bundle == null || bundle.pageCount != doc.pages.count) {
-          return const PdfInspectResult(hasEditablePayload: false);
-        }
-
-        Uint8List? cleanBaseBytes;
-        if (prepareCleanBaseForEditable) {
-          final stripped = PdfEditableLayerHelper.stripAnnotationStreams(doc);
-          final removed = PdfEditableLayerHelper.removeAnnotationAttachments(doc);
-          if (stripped || removed) {
-            geom.configurePdfSaveStructure(
-              doc,
-              disableIncrementalUpdate: fileBytes.length <= 25 * 1024 * 1024,
-            );
-            cleanBaseBytes = Uint8List.fromList(doc.saveAsBytesSync());
-          } else {
-            cleanBaseBytes = fileBytes;
-          }
-        }
-
-        return PdfInspectResult(
-          hasEditablePayload: true,
-          bundle: bundle,
-          cleanBaseBytes: cleanBaseBytes,
-        );
-      } catch (_) {
+      if (!_containsAnyEditableMarker(fileBytes, fileBytes.length)) {
         return const PdfInspectResult(hasEditablePayload: false);
-      } finally {
-        doc?.dispose();
       }
+      return _inspectPdfBytesSync(
+        fileBytes,
+        prepareCleanBaseForEditable: prepareCleanBaseForEditable,
+      );
     });
   }
 

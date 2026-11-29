@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../services/editor_settings_service.dart';
 import '../services/pdf_scanner_service.dart';
+import '../widgets/app_snackbar.dart';
 import 'settings/hidden_folders_section.dart';
 import 'settings/latex_operators_section.dart';
 import 'settings/settings_widgets.dart';
@@ -92,15 +93,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     } else {
       final normalized = PdfScannerService.normalizeFolderPath(picked);
       final isRoot = normalized.isEmpty || normalized == '/';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isRoot
-                ? 'Cannot hide root directory'
-                : 'Folder is already hidden',
-          ),
-          duration: const Duration(seconds: 2),
-        ),
+      showAppSnackBar(
+        context,
+        isRoot ? 'Cannot hide root directory' : 'Folder is already hidden',
       );
     }
   }
@@ -521,7 +516,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Version 3.2.0',
+                            'Version 3.3.0',
                             style: TextStyle(
                               fontSize: 13,
                               color: theme.colorScheme.onSurfaceVariant,
@@ -615,12 +610,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   Future<void> _copyGitHubLink(BuildContext context) async {
     await Clipboard.setData(const ClipboardData(text: _githubUrl));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('GitHub link copied to clipboard'),
-        duration: Duration(seconds: 2),
-      ),
-    );
+    showAppSnackBar(context, 'GitHub link copied to clipboard');
   }
 
   Future<void> _openGitHubUrl(BuildContext context) async {

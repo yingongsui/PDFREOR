@@ -2,7 +2,7 @@ name: pdfreor
 description: "A fast, responsive PDF reader and stylus annotation editor for Android tablets."
 publish_to: 'none'
 
-version: 3.2.0+3200
+version: 3.3.0+3300
 
 environment:
   sdk: ^3.12.2
@@ -23,6 +23,7 @@ dependencies:
   pdfrx: ^2.4.8
   flutter_math_fork: ^0.7.4
 
+  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

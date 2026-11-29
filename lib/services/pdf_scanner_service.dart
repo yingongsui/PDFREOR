@@ -19,9 +19,39 @@ class PdfScannerService {
   Set<String> _importedFilePaths = {};
   Set<String> _collapsedFolders = {};
   Set<String> _hiddenFolders = {};
+  List<PdfFileInfo> _cachedFiles = [];
   String _folderSort = 'nameAsc';
   String _fileSort = 'dateDesc';
   Future<void>? _loadFuture;
+
+  /// Compares two PDF file lists by path, byte size, and modification timestamp.
+  static bool areFileListsIdentical(List<PdfFileInfo> a, List<PdfFileInfo> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    final mapA = <String, PdfFileInfo>{for (final f in a) f.path: f};
+    if (mapA.length != b.length) {
+      // Fallback for duplicate paths if any
+      for (int i = 0; i < a.length; i++) {
+        if (a[i].path != b[i].path ||
+            a[i].sizeInBytes != b[i].sizeInBytes ||
+            a[i].lastModified.millisecondsSinceEpoch !=
+                b[i].lastModified.millisecondsSinceEpoch) {
+          return false;
+        }
+      }
+      return true;
+    }
+    for (final fb in b) {
+      final fa = mapA[fb.path];
+      if (fa == null ||
+          fa.sizeInBytes != fb.sizeInBytes ||
+          fa.lastModified.millisecondsSinceEpoch !=
+              fb.lastModified.millisecondsSinceEpoch) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   static String normalizeFolderPath(String path) {
     var normalized = path.trim();
@@ -82,6 +112,18 @@ class PdfScannerService {
         if (map['fileSort'] is String) {
           _fileSort = map['fileSort'] as String;
         }
+        if (map['cachedFiles'] is List) {
+          final parsed = <PdfFileInfo>[];
+          for (final item in map['cachedFiles'] as List) {
+            if (item is Map) {
+              final info = PdfFileInfo.fromJson(Map<String, dynamic>.from(item));
+              if (info.path.isNotEmpty) {
+                parsed.add(info);
+              }
+            }
+          }
+          _cachedFiles = parsed;
+        }
       }
     } catch (_) {}
   }
@@ -97,9 +139,34 @@ class PdfScannerService {
         'hiddenFolders': _hiddenFolders.toList(),
         'folderSort': _folderSort,
         'fileSort': _fileSort,
+        'cachedFiles': _cachedFiles.map((f) => f.toJson()).toList(),
       };
       await AtomicFileStore.writeString(file, jsonEncode(data));
     } catch (_) {}
+  }
+
+  /// Loads all persisted library preferences and the last scanned file snapshot in one call.
+  Future<({
+    Set<String> collapsedFolders,
+    Set<String> hiddenFolders,
+    String folderSort,
+    String fileSort,
+    List<PdfFileInfo> cachedFiles,
+  })> loadLibraryBootstrap() async {
+    await _ensureLibraryLoaded();
+    return (
+      collapsedFolders: Set<String>.from(_collapsedFolders),
+      hiddenFolders: Set<String>.from(_hiddenFolders),
+      folderSort: _folderSort,
+      fileSort: _fileSort,
+      cachedFiles: List<PdfFileInfo>.from(_cachedFiles),
+    );
+  }
+
+  Future<void> saveCachedFiles(List<PdfFileInfo> files) async {
+    await _ensureLibraryLoaded();
+    _cachedFiles = List<PdfFileInfo>.from(files);
+    await _saveLibrary();
   }
 
   Future<Set<String>> getCollapsedFolders() async {
@@ -329,9 +396,12 @@ class PdfScannerService {
     final importedSnapshot = _importedFilePaths.toList();
     final hiddenSnapshot = _hiddenFolders.toList();
 
-    return Isolate.run(
+    final results = await Isolate.run(
       () => _scanPathsInBackground(rootPaths, importedSnapshot, hiddenSnapshot),
     );
+    _cachedFiles = List<PdfFileInfo>.from(results);
+    _saveLibrary().ignore();
+    return results;
   }
 
   /// Scan a specific user-selected directory in a background isolate.
@@ -370,10 +440,116 @@ class PdfScannerService {
     return [];
   }
 
+  /// Converts a [Uri] returned by [FilePicker.pickDirectory] into a local
+  /// filesystem path usable by [Directory] and hidden-folder matching.
+  static String? resolvePickedDirectoryUri(
+    Uri uri, {
+    String primaryStorageRoot = '/storage/emulated/0',
+  }) {
+    if (uri.scheme == 'file') {
+      final path = normalizeFolderPath(uri.toFilePath());
+      return path.isEmpty ? null : path;
+    }
+
+    if (uri.scheme.isEmpty) {
+      final path = normalizeFolderPath(Uri.decodeFull(uri.path));
+      return path.isEmpty ? null : path;
+    }
+
+    if (uri.scheme != 'content') {
+      return null;
+    }
+
+    final segments = uri.pathSegments;
+    String? docId;
+    final docIndex = segments.indexOf('document');
+    if (docIndex != -1 && docIndex + 1 < segments.length) {
+      docId = segments[docIndex + 1];
+    } else {
+      final treeIndex = segments.indexOf('tree');
+      if (treeIndex != -1 && treeIndex + 1 < segments.length) {
+        docId = segments[treeIndex + 1];
+      }
+    }
+    if (docId == null || docId.isEmpty) return null;
+
+    final root = normalizeFolderPath(primaryStorageRoot);
+
+    if (uri.host == 'com.android.externalstorage.documents') {
+      final colonIdx = docId.indexOf(':');
+      if (colonIdx == -1) {
+        final lower = docId.toLowerCase();
+        if (lower == 'primary') return root;
+        if (lower == 'home') return '$root/Documents';
+        return null;
+      }
+
+      final volumeId = docId.substring(0, colonIdx);
+      var relPath = docId.substring(colonIdx + 1);
+      while (relPath.startsWith('/')) {
+        relPath = relPath.substring(1);
+      }
+      while (relPath.endsWith('/')) {
+        relPath = relPath.substring(0, relPath.length - 1);
+      }
+
+      final lowerVol = volumeId.toLowerCase();
+      if (lowerVol == 'primary') {
+        return relPath.isEmpty ? root : normalizeFolderPath('$root/$relPath');
+      }
+      if (lowerVol == 'home') {
+        return relPath.isEmpty
+            ? '$root/Documents'
+            : normalizeFolderPath('$root/Documents/$relPath');
+      }
+      if (volumeId.isNotEmpty) {
+        return relPath.isEmpty
+            ? '/storage/$volumeId'
+            : normalizeFolderPath('/storage/$volumeId/$relPath');
+      }
+      return null;
+    }
+
+    if (uri.host == 'com.android.providers.downloads.documents') {
+      if (docId == 'downloads') {
+        return '$root/Download';
+      }
+      if (docId.startsWith('raw:')) {
+        final rawPath = normalizeFolderPath(docId.substring(4));
+        return rawPath.isEmpty ? null : rawPath;
+      }
+      return null;
+    }
+
+    return null;
+  }
+
   /// Let user pick a folder to scan.
   Future<String?> pickDirectory() async {
     try {
-      return await FilePicker.getDirectoryPath();
+      final uri = await FilePicker.pickDirectory();
+      if (uri == null) return null;
+
+      var primaryStorageRoot = '/storage/emulated/0';
+      if (Platform.isAndroid) {
+        try {
+          final List<dynamic>? volumes =
+              await _channel.invokeMethod<List<dynamic>>('getStorageVolumes');
+          if (volumes != null) {
+            for (final vol in volumes) {
+              if (vol is String && vol.isNotEmpty) {
+                primaryStorageRoot = vol;
+                break;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      return resolvePickedDirectoryUri(
+        uri,
+        primaryStorageRoot: primaryStorageRoot,
+      );
     } catch (_) {
       return null;
     }

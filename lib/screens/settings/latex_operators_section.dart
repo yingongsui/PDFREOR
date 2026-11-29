@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import '../../services/editor_settings_service.dart';
+import '../../widgets/app_snackbar.dart';
 import 'settings_widgets.dart';
 
 class _LatexFormulaText extends StatelessWidget {
@@ -327,12 +328,7 @@ class LatexOperatorsCard extends StatelessWidget {
                       editorSettings.copyWith(latexQuickOperators: kDefaultLatexOperators),
                     );
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Operators reset to default'),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
+                      showAppSnackBar(context, 'Operators reset to default');
                     }
                   },
                   icon: const Icon(Icons.restore_rounded, size: 16),
