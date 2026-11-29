@@ -590,42 +590,6 @@ class PdfSystemFontService {
 
   static final PdfSystemFontService instance = PdfSystemFontService._();
 
-  static const List<String> _preseededCjkSansFaces = [
-    'HeiseiKakuGo-W5',
-    'KozGoPro-Medium',
-    'KozGoPr6N-Medium',
-    'GothicBBB-Medium',
-    'MS-Gothic',
-    'MS-PGothic',
-    'Meiryo',
-    'SimHei',
-    'MicrosoftYaHei',
-    'AdobeHeitiStd-Regular',
-    'MHei-Medium',
-    'HYGoThic-Medium',
-    'MalgunGothic',
-    'Gulim',
-  ];
-
-  static const List<String> _preseededCjkSerifFaces = [
-    'HeiseiMin-W3',
-    'KozMinPro-Regular',
-    'KozMinPr6N-Regular',
-    'Ryumin-Light',
-    'MS-Mincho',
-    'MS-PMincho',
-    'STSong-Light',
-    'AdobeSongStd-Light',
-    'SimSun',
-    'NSimSun',
-    'MSung-Light',
-    'AdobeMingStd-Light',
-    'MingLiU',
-    'PMingLiU',
-    'HYSMyeongJo-Medium',
-    'Batang',
-  ];
-
   late final SystemFontResolver? _platformResolver = _createPlatformResolver();
   PdfFontManager? _fontManager;
   Future<void>? _initFuture;
@@ -647,8 +611,7 @@ class PdfSystemFontService {
   PdfFontManager get fontManager => _fontManager ??= _buildFontManager();
 
   /// Returns [fontManager] only once [prepare] has completed without error, so
-  /// a font initialization failure (e.g. missing console stderr handle on some
-  /// desktop environments) never blocks [PdfViewer] from opening documents.
+  /// a font initialization failure never blocks [PdfViewer] from opening documents.
   PdfFontManager? get viewerFontManager => _isPrepared ? fontManager : null;
 
   PdfFontManager _buildFontManager() {
@@ -663,51 +626,22 @@ class PdfSystemFontService {
     return _initFuture ??= _initInternal();
   }
 
-  Future<void> _tryAddFontFile({
-    required String face,
-    required String filePath,
-  }) async {
-    try {
-      await PdfrxEntryFunctions.instance.addFontFile(
-        face: face,
-        filePath: filePath,
-      );
-    } catch (_) {
-      // Non-fatal: continue registering remaining system fonts.
-    }
-  }
-
   Future<void> _initInternal() async {
     final resolver = _platformResolver;
     if (resolver == null) return;
 
+    final sansPath = resolver.primaryCjkSansPath;
+    final serifPath = resolver.primaryCjkSerifPath;
+    final preseededPaths = <String>[
+      ?sansPath,
+      if (serifPath != null && serifPath != sansPath) serifPath,
+    ];
+
     try {
-      await fontManager.prepare();
+      await fontManager.prepare(fontPaths: preseededPaths);
       _isPrepared = true;
     } catch (_) {
       _isPrepared = false;
-      return;
-    }
-
-    final sansPath = resolver.primaryCjkSansPath;
-    final serifPath = resolver.primaryCjkSerifPath;
-
-    final registrations = <Future<void>>[
-      if (sansPath != null)
-        for (final face in _preseededCjkSansFaces)
-          _tryAddFontFile(
-            face: face,
-            filePath: sansPath,
-          ),
-      if (serifPath != null)
-        for (final face in _preseededCjkSerifFaces)
-          _tryAddFontFile(
-            face: face,
-            filePath: serifPath,
-          ),
-    ];
-    if (registrations.isNotEmpty) {
-      await Future.wait(registrations);
     }
   }
 }

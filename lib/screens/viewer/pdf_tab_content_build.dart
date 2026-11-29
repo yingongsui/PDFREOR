@@ -131,6 +131,7 @@ extension _PdfTabContentBuild on PdfTabContentState {
                             fontManager: PdfSystemFontService.instance.viewerFontManager,
                             initialPageNumber: _initialPageNumber,
                             params: pdfrx.PdfViewerParams(
+                              isVisible: widget.isActive,
                               margin: 0.0,
                               layoutPages: PdfTabContentState._layoutVerticalPages,
                               pagePaintCallbacks: _pagePaintCallbacks,

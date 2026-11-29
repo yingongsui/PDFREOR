@@ -52,11 +52,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
+  std::string initial_pdf_path;
+  for (const auto& arg : command_line_arguments) {
+    if (arg.size() >= 4) {
+      const std::string ext = arg.substr(arg.size() - 4);
+      if (_stricmp(ext.c_str(), ".pdf") == 0) {
+        initial_pdf_path = arg;
+        break;
+      }
+    }
+  }
+
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
+  FlutterWindow window(project, std::move(initial_pdf_path));
+  Win32Window::Point origin(0, 0);
+  Win32Window::Size size(1240, 800);
   if (!window.Create(L"PDFREOR", origin, size)) {
     return EXIT_FAILURE;
   }

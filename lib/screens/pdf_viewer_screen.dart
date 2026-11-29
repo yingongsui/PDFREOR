@@ -272,6 +272,14 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
         return KeyEventResult.handled;
       }
     }
+    if (key == LogicalKeyboardKey.keyV) {
+      final focusWidget = FocusManager.instance.primaryFocus?.context?.widget;
+      if (focusWidget is EditableText) {
+        return KeyEventResult.ignored;
+      }
+      _activeTabState?.pasteFromShortcut();
+      return KeyEventResult.handled;
+    }
     return KeyEventResult.ignored;
   }
 
@@ -490,6 +498,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                   ? PdfTabContent(
                       key: _tabKeys.putIfAbsent(tabs[i].path, () => GlobalKey<PdfTabContentState>()),
                       file: tabs[i],
+                      isActive: i == activeIdx,
                       onDirtyChanged: () {
                         if (mounted) setState(() {});
                       },

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 
@@ -21,6 +22,14 @@ class PlatformBridge {
         return false;
       }
     }
+    try {
+      final ok = await stylusChannel.invokeMethod<bool>('openUrl', {'url': url});
+      if (ok == true) return true;
+    } on MissingPluginException {
+      // Fall through to OS command fallback if channel is unattached.
+    } catch (_) {
+      if (!Platform.isWindows) return false;
+    }
     if (Platform.isWindows) {
       try {
         final result = await Process.run('rundll32', ['url.dll,FileProtocolHandler', url]);
@@ -29,12 +38,7 @@ class PlatformBridge {
         return false;
       }
     }
-    try {
-      final ok = await stylusChannel.invokeMethod<bool>('openUrl', {'url': url});
-      return ok == true;
-    } catch (_) {
-      return false;
-    }
+    return false;
   }
 
   static Future<OpenResult> openFileExternally(String filePath) async {
@@ -61,9 +65,35 @@ class PlatformBridge {
     try {
       final bytes = await stylusChannel.invokeMethod<Uint8List>('getClipboardImage');
       if (bytes != null && bytes.isNotEmpty) {
+        if (bytes.length > 2 && bytes[0] == 0x42 && bytes[1] == 0x4D) {
+          return await _transcodeBmpToPng(bytes) ?? bytes;
+        }
         return bytes;
       }
     } catch (_) {}
+    return null;
+  }
+
+  static Future<Uint8List?> _transcodeBmpToPng(Uint8List bmpBytes) async {
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      codec = await ui.instantiateImageCodec(bmpBytes);
+      final frame = await codec.getNextFrame();
+      image = frame.image;
+      final pngData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (pngData != null && pngData.lengthInBytes > 0) {
+        return pngData.buffer.asUint8List(
+          pngData.offsetInBytes,
+          pngData.lengthInBytes,
+        );
+      }
+    } catch (_) {
+      // Return null so caller falls back to original BMP bytes.
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+    }
     return null;
   }
 }

@@ -36,6 +36,7 @@ part 'pdf_tab_content_build.dart';
 
 class PdfTabContent extends StatefulWidget {
   final PdfFileInfo file;
+  final bool isActive;
   final VoidCallback? onDirtyChanged;
   final void Function(int currentPage, int totalPages)? onPageInfoChanged;
   final VoidCallback? onFindVisibilityChanged;
@@ -43,6 +44,7 @@ class PdfTabContent extends StatefulWidget {
   const PdfTabContent({
     super.key,
     required this.file,
+    this.isActive = true,
     this.onDirtyChanged,
     this.onPageInfoChanged,
     this.onFindVisibilityChanged,
@@ -156,7 +158,6 @@ class PdfTabContentState extends State<PdfTabContent> {
   String? _errorMessage;
   Timer? _loadingWatchdogTimer;
   Uint8List? _originalBaseBytes;
-  File? _cleanBaseTempFile;
   bool _isSaving = false;
 
   // Document text search (Find) state
@@ -243,6 +244,20 @@ class PdfTabContentState extends State<PdfTabContent> {
     return copied;
   }
 
+  Future<void> pasteFromShortcut() async {
+    Offset canvasDocPos = const Offset(100, 100);
+    if (_pdfViewerController.isReady && _canvasSize.width > 0 && _canvasSize.height > 0) {
+      final centerLocal = Offset(_canvasSize.width * 0.5, _canvasSize.height * 0.5);
+      final pdfrxDocPos = _pdfViewerController.localToDocument(centerLocal);
+      final k = _docToCanvasScale > 0 ? _docToCanvasScale : 1.0;
+      canvasDocPos = Offset(
+        math.max(16.0, pdfrxDocPos.dx / k - 80.0),
+        math.max(16.0, pdfrxDocPos.dy / k - 30.0),
+      );
+    }
+    await _handlePaste(canvasDocPos);
+  }
+
   bool deleteSelectedAnnotationFromShortcut() {
     if (_selectedImageId != null) {
       final id = _selectedImageId!;
@@ -297,9 +312,13 @@ class PdfTabContentState extends State<PdfTabContent> {
   Timer? _zoomSaveDebounceTimer;
   bool _isMetaZoomModifierPressed = false;
 
+  static bool get _isPrimaryZoomModifierDown => Platform.isMacOS
+      ? HardwareKeyboard.instance.isMetaPressed
+      : HardwareKeyboard.instance.isControlPressed;
+
   void _syncMetaZoomModifierState() {
     if (!mounted) return;
-    final pressed = HardwareKeyboard.instance.isMetaPressed;
+    final pressed = _isPrimaryZoomModifierDown;
     if (_isMetaZoomModifierPressed != pressed) {
       setState(() {
         _isMetaZoomModifierPressed = pressed;
@@ -319,7 +338,7 @@ class PdfTabContentState extends State<PdfTabContent> {
     _syncMetaZoomModifierState();
     if (!_pdfViewerController.isReady ||
         _oneShotShape != null ||
-        !HardwareKeyboard.instance.isMetaPressed) {
+        !_isPrimaryZoomModifierDown) {
       return;
     }
     final newZoom = computeWheelZoomTarget(
@@ -431,7 +450,7 @@ class PdfTabContentState extends State<PdfTabContent> {
     _drawingController = DrawingController();
     _drawingController.addListener(_onDrawingControllerChanged);
     EditorSettingsService.settingsNotifier.addListener(_onExternalSettingsChanged);
-    _isMetaZoomModifierPressed = HardwareKeyboard.instance.isMetaPressed;
+    _isMetaZoomModifierPressed = _isPrimaryZoomModifierDown;
     HardwareKeyboard.instance.addHandler(_handleGlobalModifierKeyEvent);
 
     EditorSettingsService.loadSettings().then((s) {
@@ -451,7 +470,6 @@ class PdfTabContentState extends State<PdfTabContent> {
       _reloadGeneration++;
       _baseNormalizedWidth = null;
       _originalBaseBytes = null;
-      _disposeCleanBaseTempFile();
       _disposeTextSearcher();
       _isFindBarVisible = false;
       _findQuery = '';
@@ -478,7 +496,6 @@ class PdfTabContentState extends State<PdfTabContent> {
     _zoomSaveDebounceTimer?.cancel();
     ReadingProgressService.instance.flush().ignore();
     _originalBaseBytes = null;
-    _disposeCleanBaseTempFile();
     _disposeTextSearcher();
     _findTextController.dispose();
     _findFocusNode.dispose();

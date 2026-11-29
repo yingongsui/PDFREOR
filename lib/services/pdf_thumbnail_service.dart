@@ -23,6 +23,24 @@ class _PdfDocSession {
 
   _PdfDocSession(this.filePath, {required this.onIdleTimeout});
 
+  static const int _maxInMemoryDocBytes = 128 * 1024 * 1024;
+
+  static Future<pdfrx.PdfDocument> _openDocumentForThumbnail(String filePath) async {
+    if (Platform.isWindows) {
+      final file = File(filePath);
+      final len = await file.length();
+      if (len <= _maxInMemoryDocBytes) {
+        final bytes = await file.readAsBytes();
+        return pdfrx.PdfDocument.openData(
+          bytes,
+          sourceName: filePath,
+          maxSizeToCacheOnMemory: bytes.length,
+        );
+      }
+    }
+    return pdfrx.PdfDocument.openFile(filePath);
+  }
+
   Future<T?> runSerialized<T>(
     Future<T?> Function(pdfrx.PdfDocument doc) task,
   ) {
@@ -36,7 +54,7 @@ class _PdfDocSession {
         return;
       }
       try {
-        _docFuture ??= pdfrx.PdfDocument.openFile(filePath);
+        _docFuture ??= _openDocumentForThumbnail(filePath);
         final doc = await _docFuture!;
         if (_disposed) {
           if (!completer.isCompleted) completer.complete(null);

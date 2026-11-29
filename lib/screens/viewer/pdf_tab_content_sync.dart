@@ -1,45 +1,22 @@
 part of 'pdf_tab_content.dart';
 
 extension _PdfTabContentSync on PdfTabContentState {
-  void _disposeCleanBaseTempFile() {
-    final tempFile = _cleanBaseTempFile;
-    _cleanBaseTempFile = null;
-    if (tempFile == null) return;
-    try {
-      if (tempFile.existsSync()) {
-        tempFile.deleteSync();
-      }
-    } catch (_) {
-      // Best-effort cleanup for temporary clean-base PDF file.
-    }
-  }
+  static const int _maxDirectMemoryCacheBytes = 256 * 1024 * 1024;
 
   void _rebuildDocumentRef() {
-    _disposeCleanBaseTempFile();
-    if (_useInMemoryCleanBaseRef && _originalBaseBytes != null) {
-      final bytes = _originalBaseBytes!;
-      // On Windows, pdfrx_engine 0.4.7's in-memory custom reader (>1MB) has a
-      // Win32 condition-variable race; load clean-base bytes via a temp file.
-      if (Platform.isWindows && bytes.length > 1024 * 1024) {
-        final tempFile = File(
-          '${Directory.systemTemp.path}${Platform.pathSeparator}'
-          'pdfreor_base_${DateTime.now().microsecondsSinceEpoch}_$_reloadGeneration.pdf',
-        );
-        tempFile.writeAsBytesSync(bytes, flush: true);
-        _cleanBaseTempFile = tempFile;
-        _documentRef = pdfrx.PdfDocumentRefFile(
-          tempFile.path,
-          useProgressiveLoading: false,
-          key: pdfrx.PdfDocumentRefKey(_pdfFile.path, [_reloadGeneration, 'temp_clean']),
-        );
-      } else {
-        _documentRef = pdfrx.PdfDocumentRefData(
-          bytes,
-          sourceName: _pdfFile.path,
-          useProgressiveLoading: false,
-          key: pdfrx.PdfDocumentRefKey(_pdfFile.path, [_reloadGeneration]),
-        );
-      }
+    final bytes = _originalBaseBytes;
+    // On Windows, FPDF_LoadDocument(const char*) uses the ANSI system codepage
+    // (failing on non-ASCII/CJK paths) and holds an open file handle that blocks
+    // atomic file rename on save. Loading from already-read bytes via
+    // FPDF_LoadMemDocument64 avoids both issues and eliminates IPC read callbacks.
+    if (bytes != null && (_useInMemoryCleanBaseRef || Platform.isWindows)) {
+      _documentRef = pdfrx.PdfDocumentRefData(
+        bytes,
+        sourceName: _pdfFile.path,
+        useProgressiveLoading: false,
+        maxSizeToCacheOnMemory: _maxDirectMemoryCacheBytes,
+        key: pdfrx.PdfDocumentRefKey(_pdfFile.path, [_reloadGeneration]),
+      );
     } else {
       _documentRef = pdfrx.PdfDocumentRefFile(
         _pdfFile.path,
