@@ -252,4 +252,97 @@ void main() {
     await tester.pump();
     expect(redoCount, 1);
   });
+
+  test('DrawingController clears hasUnsavedChanges when undoing or redoing back to saved/restored baseline',
+      () {
+    final controller = DrawingController();
+    addTearDown(controller.dispose);
+
+    // Case A: Reopened Advanced PDF with pre-existing annotations
+    final restoredShape = DrawnShape(
+      id: 'restored_sh',
+      type: ShapeType.rectangle,
+      start: const Offset(20, 20),
+      end: const Offset(120, 90),
+      color: Colors.blue,
+      strokeWidth: 2.0,
+      pageNumber: 1,
+    );
+    controller.restorePersistedAnnotations(
+      strokes: [
+        DrawingStroke(
+          id: 'restored_st',
+          points: [
+            const StrokePoint(offset: Offset(10, 10)),
+            const StrokePoint(offset: Offset(60, 40)),
+          ],
+          color: Colors.black,
+          strokeWidth: 3.0,
+          pageNumber: 1,
+        ),
+      ],
+      shapes: [restoredShape],
+      textBoxes: const [],
+      images: const [],
+      textAnnotations: const [],
+    );
+    expect(controller.hasUnsavedChanges, isFalse);
+
+    // Accidental stroke -> dirty; Undo -> clean again!
+    controller.startStroke(const Offset(200, 200), 1.0);
+    controller.addStrokePoint(const Offset(260, 240), 1.0);
+    controller.endStroke(Colors.red, 2.0, 1);
+    expect(controller.hasUnsavedChanges, isTrue);
+
+    controller.undo();
+    expect(controller.hasUnsavedChanges, isFalse);
+
+    // Drag/move restored stroke with fractional zoom delta -> dirty; Undo -> clean!
+    final restoredStroke = controller.strokes.first;
+    const zoomDelta = Offset(10.0 / 1.3, 7.0 / 1.3);
+    controller.moveStroke(restoredStroke, zoomDelta);
+    controller.recordStrokeMove(restoredStroke, zoomDelta);
+    expect(controller.hasUnsavedChanges, isTrue);
+
+    controller.undo();
+    expect(controller.hasUnsavedChanges, isFalse);
+
+    // Erasing a restored annotation -> dirty; Undo -> clean!
+    controller.deleteDrawnShape(restoredShape.id);
+    expect(controller.hasUnsavedChanges, isTrue);
+    controller.undo();
+    expect(controller.hasUnsavedChanges, isFalse);
+
+    // Case B: Mid-session Save -> Undo (dirty) -> Redo back to Save point (clean!)
+    final addedTb = DrawnTextBox(
+      id: 'saved_tb',
+      text: 'Chapter 1 Notes',
+      position: const Offset(50, 150),
+      color: Colors.teal,
+      fontSize: 16.0,
+      pageNumber: 1,
+    );
+    controller.addTextBox(addedTb);
+    expect(controller.hasUnsavedChanges, isTrue);
+
+    controller.markSaved();
+    expect(controller.hasUnsavedChanges, isFalse);
+
+    // Undo past the save point -> dirty!
+    controller.undo();
+    expect(controller.hasUnsavedChanges, isTrue);
+
+    // Redo back to the save point -> clean again!
+    controller.redo();
+    expect(controller.hasUnsavedChanges, isFalse);
+
+    // Case C: In-place color/text edit -> dirty; reverting to saved value -> clean!
+    addedTb.text = 'Modified text';
+    controller.updateTextBox(addedTb);
+    expect(controller.hasUnsavedChanges, isTrue);
+
+    addedTb.text = 'Chapter 1 Notes';
+    controller.updateTextBox(addedTb);
+    expect(controller.hasUnsavedChanges, isFalse);
+  });
 }

@@ -20,11 +20,11 @@ void main() {
     expect(find.text('Local File Access'), findsNothing);
 
     await tester.scrollUntilVisible(
-      find.text('Version 1.4.1'),
+      find.text('Version 1.4.2'),
       300,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('Version 1.4.1'), findsOneWidget);
+    expect(find.text('Version 1.4.2'), findsOneWidget);
     expect(find.textContaining('Stylus palm rejection'), findsNothing);
   });
 

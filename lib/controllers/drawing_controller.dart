@@ -91,6 +91,53 @@ class _UndoAction {
   _UndoAction(this.type, this.data);
 }
 
+typedef _StrokeSnap = ({
+  String id,
+  int page,
+  int colorArgb,
+  double strokeWidth,
+  int pointCount,
+  Offset firstOffset,
+});
+
+typedef _ShapeSnap = ({
+  String id,
+  ShapeType type,
+  int page,
+  int colorArgb,
+  double strokeWidth,
+  Offset start,
+  Offset end,
+});
+
+typedef _TextBoxSnap = ({
+  String id,
+  int page,
+  bool isLatex,
+  int colorArgb,
+  double fontSize,
+  double? width,
+  Offset position,
+  String text,
+});
+
+typedef _ImageSnap = ({
+  String id,
+  int page,
+  Offset position,
+  double width,
+  double height,
+  int byteLength,
+});
+
+typedef _TextAnnotationSnap = ({
+  String id,
+  TextAnnotationType type,
+  int page,
+  int colorArgb,
+  int rectCount,
+});
+
 class DrawingController extends ChangeNotifier {
   static const int _maxUndoHistory = 120;
   static const double _minStrokePointDistanceSq = 0.1225; // ~0.35 doc px
@@ -140,7 +187,165 @@ class DrawingController extends ChangeNotifier {
   Offset? _activeShapeStart;
   Offset? _activeShapeEnd;
   bool _isDirty = false;
-  bool _hasSavedBaseline = false;
+  List<_StrokeSnap> _baselineStrokes = const [];
+  List<_ShapeSnap> _baselineShapes = const [];
+  List<_TextBoxSnap> _baselineTextBoxes = const [];
+  List<_ImageSnap> _baselineImages = const [];
+  List<_TextAnnotationSnap> _baselineTextAnnotations = const [];
+
+  static bool _nearDouble(double a, double b) => (a - b).abs() <= 1e-6;
+
+  static bool _nearNullableDouble(double? a, double? b) {
+    if (a == null || b == null) return a == b;
+    return _nearDouble(a, b);
+  }
+
+  static bool _nearOffset(Offset a, Offset b) =>
+      _nearDouble(a.dx, b.dx) && _nearDouble(a.dy, b.dy);
+
+  void _captureBaseline() {
+    _baselineStrokes = [
+      for (final s in _strokes)
+        (
+          id: s.id,
+          page: s.pageNumber,
+          colorArgb: s.color.toARGB32(),
+          strokeWidth: s.strokeWidth,
+          pointCount: s.points.length,
+          firstOffset: s.points.isEmpty ? Offset.zero : s.points.first.offset,
+        ),
+    ];
+    _baselineShapes = [
+      for (final s in _shapes)
+        (
+          id: s.id,
+          type: s.type,
+          page: s.pageNumber,
+          colorArgb: s.color.toARGB32(),
+          strokeWidth: s.strokeWidth,
+          start: s.start,
+          end: s.end,
+        ),
+    ];
+    _baselineTextBoxes = [
+      for (final t in _textBoxes)
+        (
+          id: t.id,
+          page: t.pageNumber,
+          isLatex: t.isLatex,
+          colorArgb: t.color.toARGB32(),
+          fontSize: t.fontSize,
+          width: t.width,
+          position: t.position,
+          text: t.text,
+        ),
+    ];
+    _baselineImages = [
+      for (final img in _images)
+        (
+          id: img.id,
+          page: img.pageNumber,
+          position: img.position,
+          width: img.width,
+          height: img.height,
+          byteLength: img.imageBytes.length,
+        ),
+    ];
+    _baselineTextAnnotations = [
+      for (final a in _textAnnotations)
+        (
+          id: a.id,
+          type: a.type,
+          page: a.pageNumber,
+          colorArgb: a.color.toARGB32(),
+          rectCount: a.rects.length,
+        ),
+    ];
+  }
+
+  bool _matchesBaseline() {
+    if (_strokes.length != _baselineStrokes.length ||
+        _shapes.length != _baselineShapes.length ||
+        _textBoxes.length != _baselineTextBoxes.length ||
+        _images.length != _baselineImages.length ||
+        _textAnnotations.length != _baselineTextAnnotations.length) {
+      return false;
+    }
+
+    for (int i = _strokes.length - 1; i >= 0; i--) {
+      final s = _strokes[i];
+      final b = _baselineStrokes[i];
+      final first = s.points.isEmpty ? Offset.zero : s.points.first.offset;
+      if (s.id != b.id ||
+          s.pageNumber != b.page ||
+          s.color.toARGB32() != b.colorArgb ||
+          !_nearDouble(s.strokeWidth, b.strokeWidth) ||
+          s.points.length != b.pointCount ||
+          !_nearOffset(first, b.firstOffset)) {
+        return false;
+      }
+    }
+
+    for (int i = _shapes.length - 1; i >= 0; i--) {
+      final s = _shapes[i];
+      final b = _baselineShapes[i];
+      if (s.id != b.id ||
+          s.type != b.type ||
+          s.pageNumber != b.page ||
+          s.color.toARGB32() != b.colorArgb ||
+          !_nearDouble(s.strokeWidth, b.strokeWidth) ||
+          !_nearOffset(s.start, b.start) ||
+          !_nearOffset(s.end, b.end)) {
+        return false;
+      }
+    }
+
+    for (int i = _textBoxes.length - 1; i >= 0; i--) {
+      final t = _textBoxes[i];
+      final b = _baselineTextBoxes[i];
+      if (t.id != b.id ||
+          t.pageNumber != b.page ||
+          t.isLatex != b.isLatex ||
+          t.color.toARGB32() != b.colorArgb ||
+          !_nearDouble(t.fontSize, b.fontSize) ||
+          !_nearNullableDouble(t.width, b.width) ||
+          !_nearOffset(t.position, b.position) ||
+          t.text != b.text) {
+        return false;
+      }
+    }
+
+    for (int i = _images.length - 1; i >= 0; i--) {
+      final img = _images[i];
+      final b = _baselineImages[i];
+      if (img.id != b.id ||
+          img.pageNumber != b.page ||
+          img.imageBytes.length != b.byteLength ||
+          !_nearOffset(img.position, b.position) ||
+          !_nearDouble(img.width, b.width) ||
+          !_nearDouble(img.height, b.height)) {
+        return false;
+      }
+    }
+
+    for (int i = _textAnnotations.length - 1; i >= 0; i--) {
+      final a = _textAnnotations[i];
+      final b = _baselineTextAnnotations[i];
+      if (a.id != b.id ||
+          a.type != b.type ||
+          a.pageNumber != b.page ||
+          a.color.toARGB32() != b.colorArgb ||
+          a.rects.length != b.rectCount) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  void _syncDirtyState() {
+    _isDirty = !_matchesBaseline();
+  }
 
   late final UnmodifiableListView<DrawingStroke> _strokesView = UnmodifiableListView(_strokes);
   late final UnmodifiableListView<DrawnShape> _shapesView = UnmodifiableListView(_shapes);
@@ -182,7 +387,7 @@ class DrawingController extends ChangeNotifier {
       _textBoxes.isNotEmpty ||
       _images.isNotEmpty ||
       _textAnnotations.isNotEmpty;
-  bool get hasUnsavedChanges => _isDirty && (hasAnnotations || _hasSavedBaseline);
+  bool get hasUnsavedChanges => _isDirty;
 
   void _pushUndo(_UndoAction action) {
     _redoHistory.clear();
@@ -216,7 +421,7 @@ class DrawingController extends ChangeNotifier {
   }
 
   void markSaved() {
-    _hasSavedBaseline = hasAnnotations;
+    _captureBaseline();
     _isDirty = false;
     notifyListeners();
   }
@@ -256,7 +461,7 @@ class DrawingController extends ChangeNotifier {
       _strokes.add(stroke);
       _markSavedPageDirty(pageNumber);
       _pushUndo(_UndoAction(_UndoActionType.addStroke, stroke));
-      _isDirty = true;
+      _syncDirtyState();
     }
     _activeStrokePoints = null;
     _notifyBothLayers();
@@ -301,7 +506,7 @@ class DrawingController extends ChangeNotifier {
     }
 
     if (erasedStrokes || erasedShapes) {
-      _isDirty = hasAnnotations || _hasSavedBaseline;
+      _syncDirtyState();
       if (erasedStrokes) {
         _savedLayerNotifier.notify();
       }
@@ -403,7 +608,7 @@ class DrawingController extends ChangeNotifier {
   void updateStroke(DrawingStroke stroke) {
     stroke.invalidateBounds();
     _markSavedPageDirty(stroke.pageNumber);
-    _isDirty = true;
+    _syncDirtyState();
     _notifySavedOnly();
   }
 
@@ -411,7 +616,7 @@ class DrawingController extends ChangeNotifier {
     if (delta == Offset.zero) return;
     stroke.translate(delta);
     _markSavedPageDirty(stroke.pageNumber);
-    _isDirty = true;
+    _syncDirtyState();
     _notifySavedOnly();
   }
 
@@ -421,7 +626,7 @@ class DrawingController extends ChangeNotifier {
       _UndoActionType.modifyStrokeMove,
       _StrokeMoveChange(stroke, totalDelta),
     ));
-    _isDirty = true;
+    _syncDirtyState();
     notifyListeners();
   }
 
@@ -431,7 +636,7 @@ class DrawingController extends ChangeNotifier {
       final removed = _strokes.removeAt(idx);
       _markSavedPageDirty(removed.pageNumber);
       _pushUndo(_UndoAction(_UndoActionType.removeStroke, _RemovedEntry(idx, removed)));
-      _isDirty = hasAnnotations || _hasSavedBaseline;
+      _syncDirtyState();
       _notifySavedOnly();
     }
   }
@@ -483,7 +688,7 @@ class DrawingController extends ChangeNotifier {
         );
         _shapes.add(shape);
         _pushUndo(_UndoAction(_UndoActionType.addShape, shape));
-        _isDirty = true;
+        _syncDirtyState();
       }
     }
     _activeShapeStart = null;
@@ -495,7 +700,7 @@ class DrawingController extends ChangeNotifier {
     final idx = _shapes.indexWhere((s) => s.id == updated.id);
     if (idx != -1) {
       _shapes[idx] = updated;
-      _isDirty = true;
+      _syncDirtyState();
       notifyListeners();
     }
   }
@@ -505,7 +710,7 @@ class DrawingController extends ChangeNotifier {
     if (idx != -1) {
       final removed = _shapes.removeAt(idx);
       _pushUndo(_UndoAction(_UndoActionType.removeShape, _RemovedEntry(idx, removed)));
-      _isDirty = hasAnnotations || _hasSavedBaseline;
+      _syncDirtyState();
       notifyListeners();
     }
   }
@@ -516,7 +721,7 @@ class DrawingController extends ChangeNotifier {
         _UndoActionType.modifyShape,
         _ShapeChange(shape, oldStart, oldEnd, shape.start, shape.end),
       ));
-      _isDirty = true;
+      _syncDirtyState();
       notifyListeners();
     }
   }
@@ -526,7 +731,7 @@ class DrawingController extends ChangeNotifier {
   void addTextBox(DrawnTextBox tb) {
     _textBoxes.add(tb);
     _pushUndo(_UndoAction(_UndoActionType.addTextBox, tb));
-    _isDirty = true;
+    _syncDirtyState();
     notifyListeners();
   }
 
@@ -534,7 +739,7 @@ class DrawingController extends ChangeNotifier {
     final idx = _textBoxes.indexWhere((t) => t.id == updated.id);
     if (idx != -1) {
       _textBoxes[idx] = updated;
-      _isDirty = true;
+      _syncDirtyState();
       notifyListeners();
     }
   }
@@ -549,7 +754,7 @@ class DrawingController extends ChangeNotifier {
         _UndoActionType.modifyTextBoxLayout,
         _TextBoxLayoutChange(tb, oldPosition, oldWidth, tb.position, tb.width),
       ));
-      _isDirty = true;
+      _syncDirtyState();
       notifyListeners();
     }
   }
@@ -567,7 +772,7 @@ class DrawingController extends ChangeNotifier {
       } else {
         _pushUndo(_UndoAction(_UndoActionType.removeTextBox, _RemovedEntry(idx, removed)));
       }
-      _isDirty = hasAnnotations || _hasSavedBaseline;
+      _syncDirtyState();
       notifyListeners();
     }
   }
@@ -577,7 +782,7 @@ class DrawingController extends ChangeNotifier {
   void addImage(DrawnImage img) {
     _images.add(img);
     _pushUndo(_UndoAction(_UndoActionType.addImage, img));
-    _isDirty = true;
+    _syncDirtyState();
     notifyListeners();
   }
 
@@ -585,7 +790,7 @@ class DrawingController extends ChangeNotifier {
     final idx = _images.indexWhere((i) => i.id == updated.id);
     if (idx != -1) {
       _images[idx] = updated;
-      _isDirty = true;
+      _syncDirtyState();
       notifyListeners();
     }
   }
@@ -601,7 +806,7 @@ class DrawingController extends ChangeNotifier {
         _UndoActionType.modifyImage,
         _ImageChange(img, oldPosition, oldWidth, oldHeight, img.position, img.width, img.height),
       ));
-      _isDirty = true;
+      _syncDirtyState();
       notifyListeners();
     }
   }
@@ -611,7 +816,7 @@ class DrawingController extends ChangeNotifier {
     if (idx != -1) {
       final removed = _images.removeAt(idx);
       _pushUndo(_UndoAction(_UndoActionType.removeImage, _RemovedEntry(idx, removed)));
-      _isDirty = hasAnnotations || _hasSavedBaseline;
+      _syncDirtyState();
       notifyListeners();
     }
   }
@@ -622,7 +827,7 @@ class DrawingController extends ChangeNotifier {
     _textAnnotations.add(ta);
     _markSavedPageDirty(ta.pageNumber);
     _pushUndo(_UndoAction(_UndoActionType.addTextAnnotation, ta));
-    _isDirty = true;
+    _syncDirtyState();
     _notifySavedOnly();
   }
 
@@ -635,7 +840,7 @@ class DrawingController extends ChangeNotifier {
         _markSavedPageDirty(prevPage);
       }
       _markSavedPageDirty(updated.pageNumber);
-      _isDirty = true;
+      _syncDirtyState();
       _notifySavedOnly();
     }
   }
@@ -648,7 +853,7 @@ class DrawingController extends ChangeNotifier {
       _pushUndo(
         _UndoAction(_UndoActionType.removeTextAnnotation, _RemovedEntry(idx, removed)),
       );
-      _isDirty = hasAnnotations || _hasSavedBaseline;
+      _syncDirtyState();
       _notifySavedOnly();
     }
   }
@@ -749,7 +954,7 @@ class DrawingController extends ChangeNotifier {
         _savedLayerNotifier.notify();
         break;
     }
-    _isDirty = hasAnnotations || _hasSavedBaseline;
+    _syncDirtyState();
     notifyListeners();
   }
 
@@ -831,7 +1036,7 @@ class DrawingController extends ChangeNotifier {
         _savedLayerNotifier.notify();
         break;
     }
-    _isDirty = hasAnnotations || _hasSavedBaseline;
+    _syncDirtyState();
     notifyListeners();
   }
 
@@ -848,8 +1053,8 @@ class DrawingController extends ChangeNotifier {
     _activeStrokePoints = null;
     _activeShapeStart = null;
     _activeShapeEnd = null;
+    _captureBaseline();
     _isDirty = false;
-    _hasSavedBaseline = false;
     _notifyBothLayers();
   }
 
@@ -882,8 +1087,8 @@ class DrawingController extends ChangeNotifier {
     _activeStrokePoints = null;
     _activeShapeStart = null;
     _activeShapeEnd = null;
+    _captureBaseline();
     _isDirty = false;
-    _hasSavedBaseline = hasAnnotations;
     _notifyBothLayers();
   }
 }
