@@ -377,14 +377,11 @@ void main() {
                 activeShape: ShapeType.rectangle,
                 activeColor: Colors.black,
                 activeStrokeWidth: 3.0,
-                isStylusDetected: false,
-                stylusOnlyMode: false,
                 canUndo: false,
                 onToolSelected: (_) {},
                 onShapeSelected: (_) {},
                 onColorSelected: (_) {},
                 onStrokeWidthSelected: (_) {},
-                onStylusOnlyModeToggled: (_) {},
                 onUndo: () {},
                 onManagePages: () {},
                 onSave: () => saveCount++,
@@ -411,7 +408,7 @@ void main() {
     expect(saveCount, 1);
   });
 
-  testWidgets('PdfFloatingToolbar hides stylus toggle when disabled and supports secondary tap', (tester) async {
+  testWidgets('PdfFloatingToolbar omits mobile palm-rejection toggle and supports secondary tap', (tester) async {
     int saveOptionsCount = 0;
 
     await tester.pumpWidget(
@@ -424,15 +421,11 @@ void main() {
                 activeShape: ShapeType.rectangle,
                 activeColor: Colors.black,
                 activeStrokeWidth: 3.0,
-                isStylusDetected: false,
-                stylusOnlyMode: false,
-                showStylusOnlyToggle: false,
                 canUndo: false,
                 onToolSelected: (_) {},
                 onShapeSelected: (_) {},
                 onColorSelected: (_) {},
                 onStrokeWidthSelected: (_) {},
-                onStylusOnlyModeToggled: (_) {},
                 onUndo: () {},
                 onManagePages: () {},
                 onSave: () {},

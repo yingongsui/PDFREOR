@@ -10,10 +10,7 @@ class PdfFloatingToolbar extends StatefulWidget {
   final Color activeColor;
   final double activeStrokeWidth;
   final double activeFontSize;
-  final bool isStylusDetected;
   final bool isEraserActive;
-  final bool stylusOnlyMode;
-  final bool showStylusOnlyToggle;
   final bool canUndo;
   final bool canRedo;
   final Offset? initialPosition;
@@ -25,7 +22,6 @@ class PdfFloatingToolbar extends StatefulWidget {
   final ValueChanged<Color> onColorSelected;
   final ValueChanged<double> onStrokeWidthSelected;
   final ValueChanged<double>? onFontSizeSelected;
-  final ValueChanged<bool> onStylusOnlyModeToggled;
   final VoidCallback onUndo;
   final VoidCallback? onRedo;
   final VoidCallback onManagePages;
@@ -39,10 +35,7 @@ class PdfFloatingToolbar extends StatefulWidget {
     required this.activeColor,
     required this.activeStrokeWidth,
     this.activeFontSize = 16.0,
-    required this.isStylusDetected,
     this.isEraserActive = false,
-    required this.stylusOnlyMode,
-    this.showStylusOnlyToggle = true,
     required this.canUndo,
     this.canRedo = false,
     this.initialPosition,
@@ -54,7 +47,6 @@ class PdfFloatingToolbar extends StatefulWidget {
     required this.onColorSelected,
     required this.onStrokeWidthSelected,
     this.onFontSizeSelected,
-    required this.onStylusOnlyModeToggled,
     required this.onUndo,
     this.onRedo,
     required this.onManagePages,
@@ -123,10 +115,6 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
     final theme = Theme.of(context);
     final screenSize = MediaQuery.of(context).size;
     final toolbarWidth = _isCollapsed ? 48.0 : 54.0;
-    final isDualInput = widget.isStylusDetected &&
-        (widget.activeTool == EditorTool.pen ||
-            widget.activeTool == EditorTool.select ||
-            widget.isEraserActive);
 
     return Positioned(
       left: _position.dx.clamp(4.0, math.max(4.0, screenSize.width - toolbarWidth - 4.0)),
@@ -191,32 +179,23 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
                               // Tool: Select / Navigation
                               _buildToolButton(
                                 icon: Icons.pan_tool_alt_rounded,
-                                tooltip: widget.isStylusDetected
-                                    ? 'Touch (Finger Touch, Move & Resize)'
-                                    : 'Select & Move (Text Selection)',
-                                isSelected: isDualInput || widget.activeTool == EditorTool.select,
+                                tooltip: 'Select & Move (Text Selection)',
+                                isSelected: widget.activeTool == EditorTool.select,
                                 onPressed: () => widget.onToolSelected(EditorTool.select),
                               ),
 
-                              // Tool: Pen / Stylus / Eraser
-                              // In dual input mode (stylus connected), both Touch and Pen are active.
-                              // In eraser mode: icon changes to eraser, dot turns bright RED.
-                              // In pen mode: icon is pen, dot turns bright GREEN if stylus connected.
+                              // Tool: Pen / Eraser
                               _buildToolButton(
                                 icon: widget.isEraserActive
                                     ? Icons.cleaning_services_rounded
                                     : Icons.edit_rounded,
                                 tooltip: widget.isEraserActive
-                                    ? 'Eraser Active 🔴 (Click to switch to Pen)'
-                                    : widget.isStylusDetected
-                                        ? 'Pen (Stylus Handwriting 🖊️ 🟢, click to switch to Eraser)'
-                                        : 'Pen / Stylus Drawing',
-                                isSelected: isDualInput || widget.activeTool == EditorTool.pen || widget.isEraserActive,
+                                    ? 'Eraser Active (Click to switch to Pen)'
+                                    : 'Pen Drawing (Click again for Eraser)',
+                                isSelected: widget.activeTool == EditorTool.pen || widget.isEraserActive,
                                 indicatorDotColor: widget.isEraserActive
-                                    ? const Color(0xFFFF1744) // Bright Red when eraser active
-                                    : widget.isStylusDetected
-                                        ? const Color(0xFF00E676) // Bright Green when stylus connected
-                                        : null,
+                                    ? const Color(0xFFFF1744)
+                                    : null,
                                 onPressed: () => widget.onToolSelected(
                                   !widget.isEraserActive && widget.activeTool == EditorTool.pen
                                       ? EditorTool.eraser
@@ -317,23 +296,6 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
 
                               // --- Divider separating style settings from actions ---
                               const Divider(height: 14, indent: 8, endIndent: 8),
-
-                              // Stylus Only Mode Toggle (Palm Rejection)
-                              if (widget.showStylusOnlyToggle)
-                                IconButton(
-                                  icon: Icon(
-                                    widget.stylusOnlyMode
-                                        ? Icons.do_not_touch_rounded
-                                        : Icons.touch_app_rounded,
-                                    size: 20,
-                                    color: widget.stylusOnlyMode ? Colors.purple : Colors.grey,
-                                  ),
-                                  tooltip: widget.stylusOnlyMode
-                                      ? 'Palm Rejection ON (Stylus Only)'
-                                      : 'Palm Rejection OFF (Touch + Stylus)',
-                                  onPressed: () =>
-                                      widget.onStylusOnlyModeToggled(!widget.stylusOnlyMode),
-                                ),
 
                               // Undo Button
                               IconButton(

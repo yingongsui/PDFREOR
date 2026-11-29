@@ -292,7 +292,6 @@ void main() {
                           activeColor: Colors.black,
                           activeStrokeWidth: 2.0,
                           currentPage: 10,
-                          stylusOnlyMode: false,
                           editingTextBoxId: editingTbId,
                           onEditingTextBoxChanged: (id) => setState(() => editingTbId = id),
                           selectedShapeId: selectedShapeId,
@@ -407,7 +406,6 @@ void main() {
                           activeColor: Colors.black,
                           activeStrokeWidth: 2.0,
                           currentPage: 10,
-                          stylusOnlyMode: false,
                           selectedStrokeId: selectedStrokeId,
                           onSelectedStrokeChanged: (id) =>
                               setState(() => selectedStrokeId = id),

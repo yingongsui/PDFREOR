@@ -67,7 +67,6 @@ void main() {
                 activeColor: Colors.black,
                 activeStrokeWidth: 3.0,
                 currentPage: 1,
-                stylusOnlyMode: false,
                 onPointerEraserStateChanged: eraserStates.add,
                 onAddTextBoxRequested: (_) {},
               ),

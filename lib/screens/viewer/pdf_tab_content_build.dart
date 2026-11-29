@@ -193,8 +193,6 @@ extension _PdfTabContentBuild on PdfTabContentState {
                             textBoxFont: _textBoxFont,
                             currentPage: _currentPage,
                             currentPageGetter: () => _currentPage,
-                            stylusOnlyMode: false,
-                            isHardwareButtonPressed: _isEraserActive,
                             oneShotShape: _oneShotShape,
                             onOneShotShapeCompleted: () {
                               _refresh(() {
@@ -307,10 +305,7 @@ extension _PdfTabContentBuild on PdfTabContentState {
                   activeColor: _activeColor,
                   activeStrokeWidth: _activeStrokeWidth,
                   activeFontSize: _activeFontSize,
-                  isStylusDetected: false,
                   isEraserActive: _isEraserActive,
-                  stylusOnlyMode: false,
-                  showStylusOnlyToggle: false,
                   canUndo: _drawingController.canUndo,
                   canRedo: _drawingController.canRedo,
                   initialPosition: _toolbarPosition,
@@ -328,7 +323,6 @@ extension _PdfTabContentBuild on PdfTabContentState {
                   onColorSelected: _onColorSelected,
                   onStrokeWidthSelected: _onStrokeWidthSelected,
                   onFontSizeSelected: _onFontSizeSelected,
-                  onStylusOnlyModeToggled: (_) {},
                   onUndo: () => _drawingController.undo(),
                   onRedo: () => _drawingController.redo(),
                   onManagePages: _openPageManager,

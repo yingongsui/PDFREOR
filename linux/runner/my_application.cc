@@ -14,7 +14,7 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   gchar* pending_initial_pdf_path;
   FlMethodChannel* intent_channel;
-  FlMethodChannel* stylus_channel;
+  FlMethodChannel* desktop_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -117,9 +117,9 @@ static void on_clipboard_image_received(GtkClipboard* clipboard,
   fl_method_call_respond(method_call, response, &error);
 }
 
-static void stylus_method_call_cb(FlMethodChannel* channel,
-                                  FlMethodCall* method_call,
-                                  gpointer user_data) {
+static void desktop_method_call_cb(FlMethodChannel* channel,
+                                   FlMethodCall* method_call,
+                                   gpointer user_data) {
   (void)channel;
   (void)user_data;
   const gchar* method = fl_method_call_get_name(method_call);
@@ -318,11 +318,11 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(
       self->intent_channel, intent_method_call_cb, self, nullptr);
 
-  g_clear_object(&self->stylus_channel);
-  self->stylus_channel = fl_method_channel_new(
-      messenger, "com.yin.pdfreor/stylus", FL_METHOD_CODEC(codec));
+  g_clear_object(&self->desktop_channel);
+  self->desktop_channel = fl_method_channel_new(
+      messenger, "com.yin.pdfreor/desktop", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(
-      self->stylus_channel, stylus_method_call_cb, self, nullptr);
+      self->desktop_channel, desktop_method_call_cb, self, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -381,7 +381,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_object(&self->intent_channel);
-  g_clear_object(&self->stylus_channel);
+  g_clear_object(&self->desktop_channel);
   g_clear_pointer(&self->pending_initial_pdf_path, g_free);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);

@@ -55,7 +55,6 @@ void main() {
                     activeColor: Colors.black,
                     activeStrokeWidth: 2.0,
                     currentPage: 1,
-                    stylusOnlyMode: false,
                     selectedImageId: selectedImageId,
                     onSelectedImageChanged: (id) {
                       setState(() {

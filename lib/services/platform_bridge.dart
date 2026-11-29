@@ -8,7 +8,7 @@ import 'package:path/path.dart' as p;
 class PlatformBridge {
   PlatformBridge._();
 
-  static const MethodChannel stylusChannel = MethodChannel('com.yin.pdfreor/stylus');
+  static const MethodChannel desktopChannel = MethodChannel('com.yin.pdfreor/desktop');
 
   static Future<bool> openUrl(String url) async {
     final uri = Uri.tryParse(url);
@@ -16,7 +16,7 @@ class PlatformBridge {
       return false;
     }
     try {
-      final ok = await stylusChannel.invokeMethod<bool>('openUrl', {'url': url});
+      final ok = await desktopChannel.invokeMethod<bool>('openUrl', {'url': url});
       if (ok == true) return true;
     } on MissingPluginException {
       // Fall through to OS command fallback when native channel is unattached.
@@ -45,7 +45,7 @@ class PlatformBridge {
   static Future<OpenResult> openFileExternally(String filePath) async {
     if (Platform.isMacOS) {
       try {
-        final opened = await stylusChannel.invokeMethod<bool>(
+        final opened = await desktopChannel.invokeMethod<bool>(
           'openFile',
           {'path': filePath},
         );
@@ -68,7 +68,7 @@ class PlatformBridge {
   static Future<bool> revealFileInFolder(String filePath) async {
     if (filePath.isEmpty) return false;
     try {
-      final ok = await stylusChannel.invokeMethod<bool>(
+      final ok = await desktopChannel.invokeMethod<bool>(
         'revealInFolder',
         {'path': filePath},
       );
@@ -133,7 +133,7 @@ class PlatformBridge {
 
   static Future<Uint8List?> getClipboardImage() async {
     try {
-      final bytes = await stylusChannel.invokeMethod<Uint8List>('getClipboardImage');
+      final bytes = await desktopChannel.invokeMethod<Uint8List>('getClipboardImage');
       if (bytes != null && bytes.isNotEmpty) {
         if (bytes.length > 2 && bytes[0] == 0x42 && bytes[1] == 0x4D) {
           return await _transcodeBmpToPng(bytes) ?? bytes;

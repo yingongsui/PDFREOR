@@ -29,12 +29,12 @@ void main() {
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(PlatformBridge.stylusChannel, null);
+        .setMockMethodCallHandler(PlatformBridge.desktopChannel, null);
   });
 
   test('PlatformBridge.getClipboardImage transcodes Win32 BMP payloads to PNG', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(PlatformBridge.stylusChannel, (call) async {
+        .setMockMethodCallHandler(PlatformBridge.desktopChannel, (call) async {
       if (call.method == 'getClipboardImage') {
         return _buildMinimal24BitBmp();
       }
@@ -51,7 +51,7 @@ void main() {
   test('PlatformBridge.openUrl rejects non-http schemes and forwards valid URLs', () async {
     String? openedUrl;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(PlatformBridge.stylusChannel, (call) async {
+        .setMockMethodCallHandler(PlatformBridge.desktopChannel, (call) async {
       if (call.method == 'openUrl') {
         openedUrl = (call.arguments as Map)['url'] as String?;
         return true;
@@ -69,7 +69,7 @@ void main() {
   test('PlatformBridge.revealFileInFolder forwards valid paths via native channel', () async {
     String? revealedPath;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(PlatformBridge.stylusChannel, (call) async {
+        .setMockMethodCallHandler(PlatformBridge.desktopChannel, (call) async {
       if (call.method == 'revealInFolder') {
         revealedPath = (call.arguments as Map)['path'] as String?;
         return true;

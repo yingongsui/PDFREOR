@@ -56,7 +56,6 @@ bool isPointWithinSelectedBounds(
 }
 
 class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
-  bool stylusOnly;
   bool isDrawingMode;
   EditorTool activeTool;
   ShapeType activeShape;
@@ -66,10 +65,8 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
   int Function()? currentPageGetter;
   DrawingController controller;
   TransformationController? transformationController;
-  bool isHardwareButtonPressed;
   ShapeType? oneShotShape;
   VoidCallback? onOneShotShapeCompleted;
-  VoidCallback? onStylusDetected;
   VoidCallback? onStylusDrawStarted;
   VoidCallback? onShapeCompleted;
   String? selectedShapeId;
@@ -79,7 +76,6 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
   int? _activePointerId;
 
   StylusDrawingGestureRecognizer({
-    required this.stylusOnly,
     required this.isDrawingMode,
     required this.activeTool,
     required this.activeShape,
@@ -89,10 +85,8 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
     this.currentPageGetter,
     required this.controller,
     this.transformationController,
-    this.isHardwareButtonPressed = false,
     this.oneShotShape,
     this.onOneShotShapeCompleted,
-    this.onStylusDetected,
     this.onStylusDrawStarted,
     this.onShapeCompleted,
     this.selectedShapeId,
@@ -101,7 +95,6 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
   });
 
   void update({
-    required bool stylusOnly,
     required bool isDrawingMode,
     required EditorTool activeTool,
     required ShapeType activeShape,
@@ -111,17 +104,14 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
     int Function()? currentPageGetter,
     required DrawingController controller,
     TransformationController? transformationController,
-    bool isHardwareButtonPressed = false,
     ShapeType? oneShotShape,
     VoidCallback? onOneShotShapeCompleted,
-    VoidCallback? onStylusDetected,
     VoidCallback? onStylusDrawStarted,
     VoidCallback? onShapeCompleted,
     String? selectedShapeId,
     String? selectedStrokeId,
     String? selectedImageId,
   }) {
-    this.stylusOnly = stylusOnly;
     this.isDrawingMode = isDrawingMode;
     this.activeTool = activeTool;
     this.activeShape = activeShape;
@@ -131,10 +121,8 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
     this.currentPageGetter = currentPageGetter;
     this.controller = controller;
     this.transformationController = transformationController;
-    this.isHardwareButtonPressed = isHardwareButtonPressed;
     this.oneShotShape = oneShotShape;
     this.onOneShotShapeCompleted = onOneShotShapeCompleted;
-    this.onStylusDetected = onStylusDetected;
     this.onStylusDrawStarted = onStylusDrawStarted;
     this.onShapeCompleted = onShapeCompleted;
     this.selectedShapeId = selectedShapeId;
@@ -143,9 +131,7 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
   }
 
   bool _isEraserActive(PointerEvent event) {
-    return activeTool == EditorTool.eraser ||
-        isHardwareButtonPressed ||
-        isEraserButtonPressed(event);
+    return activeTool == EditorTool.eraser || isEraserButtonPressed(event);
   }
 
   Offset _getDocPoint(Offset screenPoint) {
@@ -162,9 +148,7 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
     }
 
     final isStylus = isStylusPointer(event);
-    if (isStylus) {
-      onStylusDetected?.call();
-    } else if ((event.buttons & kSecondaryMouseButton) != 0) {
+    if (!isStylus && (event.buttons & kSecondaryMouseButton) != 0) {
       // Reserve mouse right-click for context menus rather than drawing/erasing.
       return;
     }
@@ -195,14 +179,8 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
       return;
     }
 
-    if (stylusOnly) {
-      if (!isStylus) {
-        return;
-      }
-    } else {
-      if (!isDrawingMode && !isStylus) {
-        return;
-      }
+    if (!isDrawingMode && !isStylus) {
+      return;
     }
 
     _activePointerId = event.pointer;

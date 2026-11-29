@@ -297,7 +297,6 @@ class PdfTabContentState extends State<PdfTabContent> {
 
   // Editor states
   EditorTool _activeTool = EditorTool.select;
-  bool _isHardwareButtonPressed = false;
   bool _isPointerButtonPressed = false;
   String? _editingTextBoxId;
   ShapeType? _oneShotShape;
@@ -365,7 +364,8 @@ class PdfTabContentState extends State<PdfTabContent> {
     );
   }
 
-  bool get _isEraserActive => _isHardwareButtonPressed || _isPointerButtonPressed;
+  bool get _isEraserActive =>
+      _activeTool == EditorTool.eraser || _isPointerButtonPressed;
 
   bool get _shouldEnableTextSelection =>
       _oneShotShape == null && _activeTool == EditorTool.select;

@@ -83,7 +83,6 @@ extension _PdfTabContentActions on PdfTabContentState {
     }
     _refresh(() {
       _activeTool = tool;
-      _isHardwareButtonPressed = tool == EditorTool.eraser;
       _selectedTextAnnotationId = null;
     });
   }

@@ -146,7 +146,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SettingsCardHeader(
                   icon: Icons.layers_rounded,
                   title: 'Annotation Persistence Mode',
-                  subtitle: 'Default format on open and tap-Save (hold Save for options)',
+                  subtitle: 'Default format on open and Save (right-click Save for options)',
                   titleFontSize: 15,
                 ),
                 const SizedBox(height: 12),
@@ -327,7 +327,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Version 1.4.0',
+                            'Version 1.4.1',
                             style: TextStyle(
                               fontSize: 13,
                               color: theme.colorScheme.onSurfaceVariant,
@@ -339,7 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'A fast, responsive PDF reader and annotation editor.',
+                    'A fast, responsive PDF reader and annotation editor for desktop.',
                     style: TextStyle(
                       fontSize: 13.5,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -402,32 +402,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 16),
                   const Divider(height: 1),
                   const SizedBox(height: 12),
-                  const SettingsFeatureRow(icon: Icons.tab_rounded, text: 'Multi-tab document management'),
-                  const SettingsFeatureRow(icon: Icons.draw_rounded, text: 'Stylus palm rejection & hardware button eraser'),
-                  const SettingsFeatureRow(icon: Icons.category_rounded, text: 'Vector shapes, text boxes & ink drawing'),
-                  const SettingsFeatureRow(icon: Icons.folder_rounded, text: 'Folder grouping & library organization'),
-                  const SizedBox(height: 12),
-                  const Divider(height: 1),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Icon(
-                        Platform.isMacOS ? Icons.desktop_mac_rounded : Icons.computer_rounded,
-                        size: 16,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Desktop',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    ],
+                  const SettingsFeatureRow(
+                    icon: Icons.tab_rounded,
+                    text: 'Multi-tab document management & fast in-PDF search',
                   ),
-                  const SizedBox(height: 6),
+                  const SettingsFeatureRow(
+                    icon: Icons.category_rounded,
+                    text: 'Vector shapes, text boxes, LaTeX math & ink annotation',
+                  ),
+                  const SettingsFeatureRow(
+                    icon: Icons.layers_rounded,
+                    text: 'Editable (Advanced) & flattened (Standard) PDF saving',
+                  ),
+                  const SettingsFeatureRow(
+                    icon: Icons.folder_rounded,
+                    text: 'Folder grouping & instant library organization',
+                  ),
                   SettingsFeatureRow(
                     icon: Icons.mouse_rounded,
                     text:
@@ -435,7 +425,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SettingsFeatureRow(
                     icon: Icons.keyboard_rounded,
-                    text: 'Keyboard shortcuts (Save, Close Tab, Undo, Copy & Delete selected)',
+                    text: 'Keyboard shortcuts (Find, Save, Close Tab, Undo/Redo, Copy/Paste & Delete)',
                   ),
                   const SettingsFeatureRow(
                     icon: Icons.content_paste_rounded,

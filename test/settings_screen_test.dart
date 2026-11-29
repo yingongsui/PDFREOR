@@ -20,11 +20,12 @@ void main() {
     expect(find.text('Local File Access'), findsNothing);
 
     await tester.scrollUntilVisible(
-      find.text('Version 1.4.0'),
+      find.text('Version 1.4.1'),
       300,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('Version 1.4.0'), findsOneWidget);
+    expect(find.text('Version 1.4.1'), findsOneWidget);
+    expect(find.textContaining('Stylus palm rejection'), findsNothing);
   });
 
   testWidgets('SettingsScreen updates Live Font Preview fontFamily on selection', (

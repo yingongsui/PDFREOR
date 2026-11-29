@@ -196,7 +196,7 @@ void FlutterWindow::SetupPlatformChannels() {
 
   desktop_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          messenger, "com.yin.pdfreor/stylus", codec);
+          messenger, "com.yin.pdfreor/desktop", codec);
   desktop_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>

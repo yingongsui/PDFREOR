@@ -19,9 +19,6 @@ class PdfEditorCanvas extends StatefulWidget {
   final double activeStrokeWidth;
   final int currentPage;
   final int Function()? currentPageGetter;
-  final bool stylusOnlyMode;
-  final bool isStylusDetected;
-  final bool isHardwareButtonPressed;
   final ShapeType? oneShotShape;
   final VoidCallback? onOneShotShapeCompleted;
   final VoidCallback? onCancelOneShotShape;
@@ -40,7 +37,6 @@ class PdfEditorCanvas extends StatefulWidget {
   final ValueChanged<Offset> onAddTextBoxRequested;
   final ValueChanged<Offset>? onAddLatexBoxRequested;
   final VoidCallback? onShapeCompleted;
-  final VoidCallback? onStylusDetected;
   final VoidCallback? onStylusDrawStarted;
   final AppFontFamily textBoxFont;
 
@@ -54,9 +50,6 @@ class PdfEditorCanvas extends StatefulWidget {
     required this.activeStrokeWidth,
     required this.currentPage,
     this.currentPageGetter,
-    required this.stylusOnlyMode,
-    this.isStylusDetected = false,
-    this.isHardwareButtonPressed = false,
     this.oneShotShape,
     this.onOneShotShapeCompleted,
     this.onCancelOneShotShape,
@@ -75,7 +68,6 @@ class PdfEditorCanvas extends StatefulWidget {
     required this.onAddTextBoxRequested,
     this.onAddLatexBoxRequested,
     this.onShapeCompleted,
-    this.onStylusDetected,
     this.onStylusDrawStarted,
     this.textBoxFont = AppFontFamily.sansSerif,
   });
@@ -250,9 +242,6 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
       widget.activeTool == EditorTool.latexBox;
 
   void _checkPointer(PointerEvent event) {
-    if (isStylusPointer(event)) {
-      widget.onStylusDetected?.call();
-    }
     widget.onPointerEraserStateChanged?.call(isEraserButtonPressed(event));
   }
 
@@ -262,15 +251,11 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
     final docPos = widget.transformationController?.toScene(event.localPosition) ??
         event.localPosition;
 
-    final isEraser = widget.isHardwareButtonPressed ||
-        widget.activeTool == EditorTool.eraser ||
+    final isEraser = widget.activeTool == EditorTool.eraser ||
         isEraserButtonPressed(event);
 
     final isStylus = isStylusPointer(event);
-
-    final isFingerTouchMode = !isStylus &&
-        (widget.isStylusDetected || widget.stylusOnlyMode || widget.activeTool == EditorTool.select);
-    final canSelectElements = isFingerTouchMode || (!isStylus && widget.activeTool == EditorTool.select);
+    final canSelectElements = !isStylus && widget.activeTool == EditorTool.select;
 
     if (canSelectElements &&
         (event.buttons & kSecondaryMouseButton) == 0 &&
@@ -608,7 +593,6 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
           StylusDrawingGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<StylusDrawingGestureRecognizer>(
             () => StylusDrawingGestureRecognizer(
-              stylusOnly: widget.stylusOnlyMode,
               isDrawingMode: _isDrawingMode,
               activeTool: widget.activeTool,
               activeShape: widget.activeShape,
@@ -618,10 +602,8 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
               currentPageGetter: widget.currentPageGetter,
               controller: widget.controller,
               transformationController: widget.transformationController,
-              isHardwareButtonPressed: widget.isHardwareButtonPressed,
               oneShotShape: widget.oneShotShape,
               onOneShotShapeCompleted: widget.onOneShotShapeCompleted,
-              onStylusDetected: widget.onStylusDetected,
               onStylusDrawStarted: widget.onStylusDrawStarted,
               onShapeCompleted: widget.onShapeCompleted,
               selectedShapeId: _selectedShapeId,
@@ -630,7 +612,6 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
             ),
             (instance) {
               instance.update(
-                stylusOnly: widget.stylusOnlyMode,
                 isDrawingMode: _isDrawingMode,
                 activeTool: widget.activeTool,
                 activeShape: widget.activeShape,
@@ -640,10 +621,8 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
                 currentPageGetter: widget.currentPageGetter,
                 controller: widget.controller,
                 transformationController: widget.transformationController,
-                isHardwareButtonPressed: widget.isHardwareButtonPressed,
                 oneShotShape: widget.oneShotShape,
                 onOneShotShapeCompleted: widget.onOneShotShapeCompleted,
-                onStylusDetected: widget.onStylusDetected,
                 onStylusDrawStarted: widget.onStylusDrawStarted,
                 onShapeCompleted: widget.onShapeCompleted,
                 selectedShapeId: _selectedShapeId,

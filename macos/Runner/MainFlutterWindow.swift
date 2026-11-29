@@ -37,7 +37,7 @@ class MainFlutterWindow: NSWindow {
     }
 
     let desktopChannel = FlutterMethodChannel(
-      name: "com.yin.pdfreor/stylus",
+      name: "com.yin.pdfreor/desktop",
       binaryMessenger: messenger
     )
     desktopChannel.setMethodCallHandler { call, result in
