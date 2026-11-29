@@ -14,6 +14,14 @@ class PlatformBridge {
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
       return false;
     }
+    try {
+      final ok = await stylusChannel.invokeMethod<bool>('openUrl', {'url': url});
+      if (ok == true) return true;
+    } on MissingPluginException {
+      // Fall through to OS command fallback when native channel is unattached.
+    } catch (_) {
+      if (!Platform.isLinux && !Platform.isWindows) return false;
+    }
     if (Platform.isLinux) {
       try {
         final result = await Process.run('xdg-open', [url]);
@@ -21,14 +29,6 @@ class PlatformBridge {
       } catch (_) {
         return false;
       }
-    }
-    try {
-      final ok = await stylusChannel.invokeMethod<bool>('openUrl', {'url': url});
-      if (ok == true) return true;
-    } on MissingPluginException {
-      // Fall through to OS command fallback if channel is unattached.
-    } catch (_) {
-      if (!Platform.isWindows) return false;
     }
     if (Platform.isWindows) {
       try {

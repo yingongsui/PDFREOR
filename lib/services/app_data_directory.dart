@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 /// Resolves internal app metadata files under Application Support.
@@ -13,6 +14,6 @@ class AppDataDirectory {
     if (!await targetDir.exists()) {
       await targetDir.create(recursive: true);
     }
-    return File('${targetDir.path}${Platform.pathSeparator}$fileName');
+    return File(p.join(targetDir.path, fileName));
   }
 }

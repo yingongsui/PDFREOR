@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:pdfreor/services/app_data_directory.dart';
 
 void main() {
@@ -7,7 +8,7 @@ void main() {
     final root = Directory.systemTemp.createTempSync('pdfreor_appdata_');
     addTearDown(() => root.deleteSync(recursive: true));
 
-    final supportDir = Directory('${root.path}/nested/support');
+    final supportDir = Directory(p.join(root.path, 'nested', 'support'));
     expect(supportDir.existsSync(), isFalse);
 
     final resolved = await AppDataDirectory.resolveFile(
@@ -16,6 +17,6 @@ void main() {
     );
 
     expect(supportDir.existsSync(), isTrue);
-    expect(resolved.path, '${supportDir.path}/pdf_library.json');
+    expect(resolved.path, p.join(supportDir.path, 'pdf_library.json'));
   });
 }
