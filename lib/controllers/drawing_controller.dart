@@ -101,12 +101,36 @@ class DrawingController extends ChangeNotifier {
   final List<DrawnImage> _images = [];
   final List<DrawnTextAnnotation> _textAnnotations = [];
   final List<_UndoAction> _undoHistory = [];
+  final List<_UndoAction> _redoHistory = [];
 
   final _LayerNotifier _savedLayerNotifier = _LayerNotifier();
   final _LayerNotifier _activeLayerNotifier = _LayerNotifier();
+  int _savedLayerRevision = 0;
+  final Map<int, int> _savedPageRevisions = {};
 
   /// Repaint listenable exclusively for committed strokes and text annotations.
   Listenable get savedLayerListenable => _savedLayerNotifier;
+
+  /// Monotonic revision counter for committed strokes and text annotations.
+  int get savedLayerRevision => _savedLayerRevision;
+
+  /// Per-page revision map for incremental `SavedLayerPictureCache` updates.
+  Map<int, int> get savedPageRevisions => UnmodifiableMapView(_savedPageRevisions);
+
+  void _markSavedPageDirty(int pageNumber) {
+    _savedPageRevisions[pageNumber] = ++_savedLayerRevision;
+  }
+
+  void _markAllSavedPagesDirty() {
+    final rev = ++_savedLayerRevision;
+    _savedPageRevisions.clear();
+    for (final st in _strokes) {
+      _savedPageRevisions[st.pageNumber] = rev;
+    }
+    for (final ta in _textAnnotations) {
+      _savedPageRevisions[ta.pageNumber] = rev;
+    }
+  }
 
   /// Repaint listenable exclusively for high-frequency active stroke/shape previews.
   Listenable get activeLayerListenable => _activeLayerNotifier;
@@ -151,6 +175,7 @@ class DrawingController extends ChangeNotifier {
   Offset? get activeShapeEnd => _activeShapeEnd;
 
   bool get canUndo => _undoHistory.isNotEmpty;
+  bool get canRedo => _redoHistory.isNotEmpty;
   bool get hasAnnotations =>
       _strokes.isNotEmpty ||
       _shapes.isNotEmpty ||
@@ -160,6 +185,7 @@ class DrawingController extends ChangeNotifier {
   bool get hasUnsavedChanges => _isDirty && (hasAnnotations || _hasSavedBaseline);
 
   void _pushUndo(_UndoAction action) {
+    _redoHistory.clear();
     _undoHistory.add(action);
     if (_undoHistory.length > _maxUndoHistory) {
       _undoHistory.removeAt(0);
@@ -228,6 +254,7 @@ class DrawingController extends ChangeNotifier {
         pageNumber: pageNumber,
       );
       _strokes.add(stroke);
+      _markSavedPageDirty(pageNumber);
       _pushUndo(_UndoAction(_UndoActionType.addStroke, stroke));
       _isDirty = true;
     }
@@ -256,6 +283,7 @@ class DrawingController extends ChangeNotifier {
       if (_hitTestStroke(stroke, point, radius + stroke.strokeWidth / 2)) {
         _pushUndo(_UndoAction(_UndoActionType.removeStroke, _RemovedEntry(i, stroke)));
         _strokes.removeAt(i);
+        _markSavedPageDirty(stroke.pageNumber);
         erasedStrokes = true;
       }
     }
@@ -374,6 +402,7 @@ class DrawingController extends ChangeNotifier {
 
   void updateStroke(DrawingStroke stroke) {
     stroke.invalidateBounds();
+    _markSavedPageDirty(stroke.pageNumber);
     _isDirty = true;
     _notifySavedOnly();
   }
@@ -381,6 +410,7 @@ class DrawingController extends ChangeNotifier {
   void moveStroke(DrawingStroke stroke, Offset delta) {
     if (delta == Offset.zero) return;
     stroke.translate(delta);
+    _markSavedPageDirty(stroke.pageNumber);
     _isDirty = true;
     _notifySavedOnly();
   }
@@ -399,6 +429,7 @@ class DrawingController extends ChangeNotifier {
     final idx = _strokes.indexWhere((s) => s.id == id);
     if (idx != -1) {
       final removed = _strokes.removeAt(idx);
+      _markSavedPageDirty(removed.pageNumber);
       _pushUndo(_UndoAction(_UndoActionType.removeStroke, _RemovedEntry(idx, removed)));
       _isDirty = hasAnnotations || _hasSavedBaseline;
       _notifySavedOnly();
@@ -589,6 +620,7 @@ class DrawingController extends ChangeNotifier {
 
   void addTextAnnotation(DrawnTextAnnotation ta) {
     _textAnnotations.add(ta);
+    _markSavedPageDirty(ta.pageNumber);
     _pushUndo(_UndoAction(_UndoActionType.addTextAnnotation, ta));
     _isDirty = true;
     _notifySavedOnly();
@@ -597,7 +629,12 @@ class DrawingController extends ChangeNotifier {
   void updateTextAnnotation(DrawnTextAnnotation updated) {
     final idx = _textAnnotations.indexWhere((a) => a.id == updated.id);
     if (idx != -1) {
+      final prevPage = _textAnnotations[idx].pageNumber;
       _textAnnotations[idx] = updated;
+      if (prevPage != updated.pageNumber) {
+        _markSavedPageDirty(prevPage);
+      }
+      _markSavedPageDirty(updated.pageNumber);
       _isDirty = true;
       _notifySavedOnly();
     }
@@ -607,6 +644,7 @@ class DrawingController extends ChangeNotifier {
     final idx = _textAnnotations.indexWhere((a) => a.id == id);
     if (idx != -1) {
       final removed = _textAnnotations.removeAt(idx);
+      _markSavedPageDirty(removed.pageNumber);
       _pushUndo(
         _UndoAction(_UndoActionType.removeTextAnnotation, _RemovedEntry(idx, removed)),
       );
@@ -628,14 +666,20 @@ class DrawingController extends ChangeNotifier {
     return null;
   }
 
-  // --- UNDO ---
+  // --- UNDO / REDO ---
 
   void undo() {
     if (_undoHistory.isEmpty) return;
     final action = _undoHistory.removeLast();
+    _redoHistory.add(action);
+    if (_redoHistory.length > _maxUndoHistory) {
+      _redoHistory.removeAt(0);
+    }
     switch (action.type) {
       case _UndoActionType.addStroke:
-        _strokes.remove(action.data);
+        final stroke = action.data as DrawingStroke;
+        _strokes.remove(stroke);
+        _markSavedPageDirty(stroke.pageNumber);
         _savedLayerNotifier.notify();
         break;
       case _UndoActionType.addShape:
@@ -648,12 +692,16 @@ class DrawingController extends ChangeNotifier {
         _images.remove(action.data);
         break;
       case _UndoActionType.addTextAnnotation:
-        _textAnnotations.remove(action.data);
+        final ta = action.data as DrawnTextAnnotation;
+        _textAnnotations.remove(ta);
+        _markSavedPageDirty(ta.pageNumber);
         _savedLayerNotifier.notify();
         break;
       case _UndoActionType.removeStroke:
         final entry = action.data as _RemovedEntry;
-        _strokes.insert(entry.index.clamp(0, _strokes.length), entry.item as DrawingStroke);
+        final stroke = entry.item as DrawingStroke;
+        _strokes.insert(entry.index.clamp(0, _strokes.length), stroke);
+        _markSavedPageDirty(stroke.pageNumber);
         _savedLayerNotifier.notify();
         break;
       case _UndoActionType.removeShape:
@@ -670,10 +718,12 @@ class DrawingController extends ChangeNotifier {
         break;
       case _UndoActionType.removeTextAnnotation:
         final entry = action.data as _RemovedEntry;
+        final ta = entry.item as DrawnTextAnnotation;
         _textAnnotations.insert(
           entry.index.clamp(0, _textAnnotations.length),
-          entry.item as DrawnTextAnnotation,
+          ta,
         );
+        _markSavedPageDirty(ta.pageNumber);
         _savedLayerNotifier.notify();
         break;
       case _UndoActionType.modifyShape:
@@ -695,6 +745,89 @@ class DrawingController extends ChangeNotifier {
       case _UndoActionType.modifyStrokeMove:
         final change = action.data as _StrokeMoveChange;
         change.stroke.translate(-change.delta);
+        _markSavedPageDirty(change.stroke.pageNumber);
+        _savedLayerNotifier.notify();
+        break;
+    }
+    _isDirty = hasAnnotations || _hasSavedBaseline;
+    notifyListeners();
+  }
+
+  void redo() {
+    if (_redoHistory.isEmpty) return;
+    final action = _redoHistory.removeLast();
+    _undoHistory.add(action);
+    if (_undoHistory.length > _maxUndoHistory) {
+      _undoHistory.removeAt(0);
+    }
+    switch (action.type) {
+      case _UndoActionType.addStroke:
+        final stroke = action.data as DrawingStroke;
+        _strokes.add(stroke);
+        _markSavedPageDirty(stroke.pageNumber);
+        _savedLayerNotifier.notify();
+        break;
+      case _UndoActionType.addShape:
+        _shapes.add(action.data as DrawnShape);
+        break;
+      case _UndoActionType.addTextBox:
+        _textBoxes.add(action.data as DrawnTextBox);
+        break;
+      case _UndoActionType.addImage:
+        _images.add(action.data as DrawnImage);
+        break;
+      case _UndoActionType.addTextAnnotation:
+        final ta = action.data as DrawnTextAnnotation;
+        _textAnnotations.add(ta);
+        _markSavedPageDirty(ta.pageNumber);
+        _savedLayerNotifier.notify();
+        break;
+      case _UndoActionType.removeStroke:
+        final entry = action.data as _RemovedEntry;
+        final stroke = entry.item as DrawingStroke;
+        _strokes.remove(stroke);
+        _markSavedPageDirty(stroke.pageNumber);
+        _savedLayerNotifier.notify();
+        break;
+      case _UndoActionType.removeShape:
+        final entry = action.data as _RemovedEntry;
+        _shapes.remove(entry.item);
+        break;
+      case _UndoActionType.removeTextBox:
+        final entry = action.data as _RemovedEntry;
+        _textBoxes.remove(entry.item);
+        break;
+      case _UndoActionType.removeImage:
+        final entry = action.data as _RemovedEntry;
+        _images.remove(entry.item);
+        break;
+      case _UndoActionType.removeTextAnnotation:
+        final entry = action.data as _RemovedEntry;
+        final ta = entry.item as DrawnTextAnnotation;
+        _textAnnotations.remove(ta);
+        _markSavedPageDirty(ta.pageNumber);
+        _savedLayerNotifier.notify();
+        break;
+      case _UndoActionType.modifyShape:
+        final change = action.data as _ShapeChange;
+        change.shape.start = change.newStart;
+        change.shape.end = change.newEnd;
+        break;
+      case _UndoActionType.modifyImage:
+        final change = action.data as _ImageChange;
+        change.image.position = change.newPosition;
+        change.image.width = change.newWidth;
+        change.image.height = change.newHeight;
+        break;
+      case _UndoActionType.modifyTextBoxLayout:
+        final change = action.data as _TextBoxLayoutChange;
+        change.textBox.position = change.newPosition;
+        change.textBox.width = change.newWidth;
+        break;
+      case _UndoActionType.modifyStrokeMove:
+        final change = action.data as _StrokeMoveChange;
+        change.stroke.translate(change.delta);
+        _markSavedPageDirty(change.stroke.pageNumber);
         _savedLayerNotifier.notify();
         break;
     }
@@ -709,6 +842,9 @@ class DrawingController extends ChangeNotifier {
     _images.clear();
     _textAnnotations.clear();
     _undoHistory.clear();
+    _redoHistory.clear();
+    _savedLayerRevision++;
+    _savedPageRevisions.clear();
     _activeStrokePoints = null;
     _activeShapeStart = null;
     _activeShapeEnd = null;
@@ -741,6 +877,8 @@ class DrawingController extends ChangeNotifier {
       ..clear()
       ..addAll(textAnnotations);
     _undoHistory.clear();
+    _redoHistory.clear();
+    _markAllSavedPagesDirty();
     _activeStrokePoints = null;
     _activeShapeStart = null;
     _activeShapeEnd = null;

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:path/path.dart' as p;
 
 /// Shared native channel bridge and desktop capability helpers.
 class PlatformBridge {
@@ -59,6 +60,75 @@ class PlatformBridge {
       }
     }
     return OpenFilex.open(filePath);
+  }
+
+  static String get revealInFolderLabel =>
+      Platform.isMacOS ? 'Show in Finder' : 'Show in Folder';
+
+  static Future<bool> revealFileInFolder(String filePath) async {
+    if (filePath.isEmpty) return false;
+    try {
+      final ok = await stylusChannel.invokeMethod<bool>(
+        'revealInFolder',
+        {'path': filePath},
+      );
+      if (ok != null) return ok;
+    } on MissingPluginException {
+      // Fall through to OS process fallback when native handler is unattached.
+    } catch (_) {
+      if (!Platform.isLinux && !Platform.isMacOS && !Platform.isWindows) {
+        return false;
+      }
+    }
+
+    if (!await File(filePath).exists() && !await Directory(filePath).exists()) {
+      return false;
+    }
+
+    if (Platform.isMacOS) {
+      try {
+        final res = await Process.run('open', ['-R', filePath]);
+        return res.exitCode == 0;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (Platform.isWindows) {
+      try {
+        final normalized = p.windows.normalize(filePath);
+        await Process.run('explorer.exe', ['/select,$normalized']);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (Platform.isLinux) {
+      try {
+        final fileUri = Uri.file(filePath).toString();
+        final dbusRes = await Process.run('dbus-send', [
+          '--session',
+          '--print-reply',
+          '--dest=org.freedesktop.FileManager1',
+          '--type=method_call',
+          '/org/freedesktop/FileManager1',
+          'org.freedesktop.FileManager1.ShowItems',
+          'array:string:$fileUri',
+          'string:',
+        ]);
+        if (dbusRes.exitCode == 0) return true;
+      } catch (_) {}
+      try {
+        final parentDir = File(filePath).parent.path;
+        final xdgRes = await Process.run('xdg-open', [parentDir]);
+        return xdgRes.exitCode == 0;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    return false;
   }
 
   static Future<Uint8List?> getClipboardImage() async {

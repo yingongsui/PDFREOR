@@ -314,12 +314,12 @@ extension _PdfTabContentActions on PdfTabContentState {
             _pendingRestoredBundle = reinspected.bundle;
             _useInMemoryCleanBaseRef = true;
           } else {
-            _originalBaseBytes = finalBytes;
+            _originalBaseBytes = Platform.isWindows ? finalBytes : null;
             _pendingRestoredBundle = null;
             _useInMemoryCleanBaseRef = false;
           }
         } else {
-          _originalBaseBytes = finalBytes;
+          _originalBaseBytes = Platform.isWindows ? finalBytes : null;
           _pendingRestoredBundle = null;
           _useInMemoryCleanBaseRef = false;
         }

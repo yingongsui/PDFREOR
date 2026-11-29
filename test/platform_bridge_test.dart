@@ -65,4 +65,25 @@ void main() {
     expect(await PlatformBridge.openUrl('https://github.com/yingongsui/PDFREOR'), isTrue);
     expect(openedUrl, 'https://github.com/yingongsui/PDFREOR');
   });
+
+  test('PlatformBridge.revealFileInFolder forwards valid paths via native channel', () async {
+    String? revealedPath;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(PlatformBridge.stylusChannel, (call) async {
+      if (call.method == 'revealInFolder') {
+        revealedPath = (call.arguments as Map)['path'] as String?;
+        return true;
+      }
+      return null;
+    });
+
+    expect(await PlatformBridge.revealFileInFolder(''), isFalse);
+    expect(revealedPath, isNull);
+
+    expect(
+      await PlatformBridge.revealFileInFolder('/Users/yin/Documents/sample.pdf'),
+      isTrue,
+    );
+    expect(revealedPath, '/Users/yin/Documents/sample.pdf');
+  });
 }

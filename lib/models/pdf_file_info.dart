@@ -49,6 +49,38 @@ class PdfFileInfo {
 
   String get parentDirectoryPath => p.dirname(path);
 
+  bool hasSameMetadata(PdfFileInfo other) =>
+      path == other.path &&
+      name == other.name &&
+      sizeInBytes == other.sizeInBytes &&
+      lastModified.millisecondsSinceEpoch ==
+          other.lastModified.millisecondsSinceEpoch;
+
+  Map<String, dynamic> toJson() => {
+        'p': path,
+        'n': name,
+        's': sizeInBytes,
+        'm': lastModified.millisecondsSinceEpoch,
+      };
+
+  static PdfFileInfo? fromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final path = raw['p'] as String?;
+    if (path == null || path.isEmpty) return null;
+    final nameRaw = raw['n'] as String?;
+    final resolvedName = (nameRaw != null && nameRaw.isNotEmpty)
+        ? nameRaw
+        : p.basename(path);
+    final size = (raw['s'] as num?)?.toInt() ?? 0;
+    final modifiedMs = (raw['m'] as num?)?.toInt() ?? 0;
+    return PdfFileInfo(
+      path: path,
+      name: resolvedName.isNotEmpty ? resolvedName : 'document.pdf',
+      sizeInBytes: size < 0 ? 0 : size,
+      lastModified: DateTime.fromMillisecondsSinceEpoch(modifiedMs),
+    );
+  }
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||

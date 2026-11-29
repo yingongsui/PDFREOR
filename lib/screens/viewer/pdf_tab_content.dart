@@ -172,6 +172,7 @@ class PdfTabContentState extends State<PdfTabContent> {
   ];
 
   bool _lastCanUndo = false;
+  bool _lastCanRedo = false;
   bool _lastNotifiedDirty = false;
   int _initialPageNumber = 1;
   bool _isDocumentLoaded = false;
@@ -226,6 +227,12 @@ class PdfTabContentState extends State<PdfTabContent> {
   void undoFromShortcut() {
     if (_drawingController.canUndo) {
       _drawingController.undo();
+    }
+  }
+
+  void redoFromShortcut() {
+    if (_drawingController.canRedo) {
+      _drawingController.redo();
     }
   }
 

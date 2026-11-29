@@ -234,7 +234,19 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
     final hasPrimaryModifier = Platform.isMacOS
         ? (hw.isMetaPressed && !hw.isControlPressed && !hw.isAltPressed)
         : (hw.isControlPressed && !hw.isMetaPressed && !hw.isAltPressed);
-    if (!hasPrimaryModifier || hw.isShiftPressed) {
+    if (!hasPrimaryModifier) {
+      return KeyEventResult.ignored;
+    }
+
+    if (hw.isShiftPressed) {
+      if (key == LogicalKeyboardKey.keyZ) {
+        final focusWidget = FocusManager.instance.primaryFocus?.context?.widget;
+        if (focusWidget is EditableText) {
+          return KeyEventResult.ignored;
+        }
+        _activeTabState?.redoFromShortcut();
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
 
@@ -259,6 +271,14 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
         return KeyEventResult.ignored;
       }
       _activeTabState?.undoFromShortcut();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyY) {
+      final focusWidget = FocusManager.instance.primaryFocus?.context?.widget;
+      if (focusWidget is EditableText) {
+        return KeyEventResult.ignored;
+      }
+      _activeTabState?.redoFromShortcut();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyC) {

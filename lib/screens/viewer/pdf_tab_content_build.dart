@@ -312,6 +312,7 @@ extension _PdfTabContentBuild on PdfTabContentState {
                   stylusOnlyMode: false,
                   showStylusOnlyToggle: false,
                   canUndo: _drawingController.canUndo,
+                  canRedo: _drawingController.canRedo,
                   initialPosition: _toolbarPosition,
                   onPositionChanged: (newPos) {
                     _toolbarPosition = newPos;
@@ -329,6 +330,7 @@ extension _PdfTabContentBuild on PdfTabContentState {
                   onFontSizeSelected: _onFontSizeSelected,
                   onStylusOnlyModeToggled: (_) {},
                   onUndo: () => _drawingController.undo(),
+                  onRedo: () => _drawingController.redo(),
                   onManagePages: _openPageManager,
                   onSave: () => _saveToOriginalFile(showFeedback: true),
                   onSaveOptions: _promptSaveMethodDialog,

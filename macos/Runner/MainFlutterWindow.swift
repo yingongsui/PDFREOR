@@ -59,6 +59,16 @@ class MainFlutterWindow: NSWindow {
           return
         }
         result(NSWorkspace.shared.open(URL(fileURLWithPath: path)))
+      case "revealInFolder":
+        guard let args = call.arguments as? [String: Any],
+              let path = args["path"] as? String,
+              !path.isEmpty,
+              FileManager.default.fileExists(atPath: path) else {
+          result(false)
+          return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        result(true)
       case "getClipboardImage":
         DispatchQueue.global(qos: .userInitiated).async {
           let data = Self.readClipboardImageBytes()

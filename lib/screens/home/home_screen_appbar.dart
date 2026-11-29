@@ -80,8 +80,8 @@ extension _HomeScreenAppBar on _HomeScreenState {
                           case 'external':
                             _openExternal(singleFile);
                             break;
-                          case 'share':
-                            _shareSelectedFiles();
+                          case 'reveal':
+                            _revealFileInFolder(singleFile);
                             break;
                           case 'details':
                             _showFileDetails(singleFile);
@@ -90,8 +90,8 @@ extension _HomeScreenAppBar on _HomeScreenState {
                       },
                       itemBuilder: (context) {
                         if (_selectedFilePaths.length == 1) {
-                          return const [
-                            PopupMenuItem(
+                          return [
+                            const PopupMenuItem(
                               value: 'open',
                               child: Row(
                                 children: [
@@ -101,7 +101,7 @@ extension _HomeScreenAppBar on _HomeScreenState {
                                 ],
                               ),
                             ),
-                            PopupMenuItem(
+                            const PopupMenuItem(
                               value: 'rename',
                               child: Row(
                                 children: [
@@ -111,7 +111,7 @@ extension _HomeScreenAppBar on _HomeScreenState {
                                 ],
                               ),
                             ),
-                            PopupMenuItem(
+                            const PopupMenuItem(
                               value: 'external',
                               child: Row(
                                 children: [
@@ -122,16 +122,16 @@ extension _HomeScreenAppBar on _HomeScreenState {
                               ),
                             ),
                             PopupMenuItem(
-                              value: 'share',
+                              value: 'reveal',
                               child: Row(
                                 children: [
-                                  Icon(Icons.share_outlined, size: 18),
-                                  SizedBox(width: 10),
-                                  Text('Share'),
+                                  const Icon(Icons.folder_open_rounded, size: 18),
+                                  const SizedBox(width: 10),
+                                  Text(PlatformBridge.revealInFolderLabel),
                                 ],
                               ),
                             ),
-                            PopupMenuItem(
+                            const PopupMenuItem(
                               value: 'details',
                               child: Row(
                                 children: [
@@ -151,16 +151,6 @@ extension _HomeScreenAppBar on _HomeScreenState {
                                   const Icon(Icons.visibility_outlined, size: 18),
                                   const SizedBox(width: 10),
                                   Text('Open Reader (${_selectedFilePaths.length})'),
-                                ],
-                              ),
-                            ),
-                            const PopupMenuItem(
-                              value: 'share',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.share_outlined, size: 18),
-                                  SizedBox(width: 10),
-                                  Text('Share Selected'),
                                 ],
                               ),
                             ),

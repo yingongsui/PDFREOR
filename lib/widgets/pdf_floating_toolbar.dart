@@ -15,6 +15,7 @@ class PdfFloatingToolbar extends StatefulWidget {
   final bool stylusOnlyMode;
   final bool showStylusOnlyToggle;
   final bool canUndo;
+  final bool canRedo;
   final Offset? initialPosition;
   final ValueChanged<Offset>? onPositionChanged;
   final bool initialIsCollapsed;
@@ -26,6 +27,7 @@ class PdfFloatingToolbar extends StatefulWidget {
   final ValueChanged<double>? onFontSizeSelected;
   final ValueChanged<bool> onStylusOnlyModeToggled;
   final VoidCallback onUndo;
+  final VoidCallback? onRedo;
   final VoidCallback onManagePages;
   final VoidCallback onSave;
   final VoidCallback? onSaveOptions;
@@ -42,6 +44,7 @@ class PdfFloatingToolbar extends StatefulWidget {
     required this.stylusOnlyMode,
     this.showStylusOnlyToggle = true,
     required this.canUndo,
+    this.canRedo = false,
     this.initialPosition,
     this.onPositionChanged,
     this.initialIsCollapsed = false,
@@ -53,6 +56,7 @@ class PdfFloatingToolbar extends StatefulWidget {
     this.onFontSizeSelected,
     required this.onStylusOnlyModeToggled,
     required this.onUndo,
+    this.onRedo,
     required this.onManagePages,
     required this.onSave,
     this.onSaveOptions,
@@ -336,6 +340,15 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
                                 icon: const Icon(Icons.undo_rounded, size: 20),
                                 tooltip: 'Undo',
                                 onPressed: widget.canUndo ? widget.onUndo : null,
+                              ),
+
+                              // Redo Button
+                              IconButton(
+                                icon: const Icon(Icons.redo_rounded, size: 20),
+                                tooltip: 'Redo',
+                                onPressed: widget.canRedo && widget.onRedo != null
+                                    ? widget.onRedo
+                                    : null,
                               ),
 
                               // Page Management Button

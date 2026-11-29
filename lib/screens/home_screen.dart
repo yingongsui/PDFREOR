@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
-import 'package:share_plus/share_plus.dart';
 import '../models/pdf_file_info.dart';
 import '../services/pdf_scanner_service.dart';
 import '../services/pdf_tab_manager.dart';
@@ -41,6 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<MapEntry<String, List<PdfFileInfo>>>? _cachedGroupedEntries;
 
   bool _isLoading = false;
+  bool _isScanRunning = false;
   String _scanStatusText = '';
   bool _isViewerRouteOpen = false;
 
@@ -61,7 +61,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadPreferences();
     PdfTabManager.instance.addListener(_onTabStateChanged);
     _intentChannel.setMethodCallHandler(_handleIntentChannelCall);
     _intentChannel.invokeMethod<String>('consumeInitialPdfPath').then((path) {
@@ -71,7 +70,46 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
     }).catchError((_) {});
-    _startScan();
+    _initializeHomeLibrary();
+  }
+
+  Future<void> _initializeHomeLibrary() async {
+    bool hasWarmCache = false;
+    try {
+      final snapshot = await _scannerService.loadInitialSnapshot();
+      final fSort =
+          FolderSortType.values.asNameMap()[snapshot.folderSort] ??
+          FolderSortType.nameAsc;
+      final sSort =
+          SortType.values.asNameMap()[snapshot.fileSort] ?? SortType.dateDesc;
+      hasWarmCache = snapshot.cachedFiles.isNotEmpty;
+
+      if (mounted) {
+        setState(() {
+          _collapsedFolders
+            ..clear()
+            ..addAll(snapshot.collapsedFolders);
+          _hiddenFolders
+            ..clear()
+            ..addAll(snapshot.hiddenFolders);
+          _folderSortType = fSort;
+          _sortType = sSort;
+          if (hasWarmCache) {
+            final existingPaths = _allFiles.map((f) => f.path).toSet();
+            for (final cached in snapshot.cachedFiles) {
+              if (!existingPaths.contains(cached.path)) {
+                _allFiles.add(cached);
+              }
+            }
+          }
+          _applyFilterAndSort();
+        });
+      }
+    } catch (_) {}
+
+    if (mounted) {
+      await _startScan(silent: hasWarmCache);
+    }
   }
 
   Future<void> _handleIntentChannelCall(MethodCall call) async {
@@ -102,30 +140,6 @@ class _HomeScreenState extends State<HomeScreen> {
         PdfTabManager.instance.openTab(info);
       } else if (mounted) {
         _openPdfViewer(info);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _loadPreferences() async {
-    try {
-      final collapsed = await _scannerService.getCollapsedFolders();
-      final hidden = await _scannerService.getHiddenFolders();
-      final folderSortStr = await _scannerService.getFolderSort();
-      final fileSortStr = await _scannerService.getFileSort();
-
-      final fSort = FolderSortType.values.asNameMap()[folderSortStr] ?? FolderSortType.nameAsc;
-      final sSort = SortType.values.asNameMap()[fileSortStr] ?? SortType.dateDesc;
-
-      if (mounted) {
-        setState(() {
-          _collapsedFolders.clear();
-          _collapsedFolders.addAll(collapsed);
-          _hiddenFolders.clear();
-          _hiddenFolders.addAll(hidden);
-          _folderSortType = fSort;
-          _sortType = sSort;
-          _applyFilterAndSort();
-        });
       }
     } catch (_) {}
   }

@@ -1,5 +1,7 @@
 #include "my_application.h"
 
+#include <cstdint>
+#include <cstring>
 #include <flutter_linux/flutter_linux.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
@@ -10,9 +12,177 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  gchar* pending_initial_pdf_path;
+  FlMethodChannel* intent_channel;
+  FlMethodChannel* stylus_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+static gchar* resolve_pdf_argument(const gchar* raw) {
+  if (raw == nullptr || raw[0] == '\0' || raw[0] == '-') {
+    return nullptr;
+  }
+
+  g_autofree gchar* candidate = nullptr;
+  if (g_str_has_prefix(raw, "file://")) {
+    candidate = g_filename_from_uri(raw, nullptr, nullptr);
+  } else if (g_path_is_absolute(raw)) {
+    candidate = g_strdup(raw);
+  } else {
+    g_autofree gchar* cwd = g_get_current_dir();
+    candidate = g_build_filename(cwd, raw, nullptr);
+  }
+
+  if (candidate == nullptr) {
+    return nullptr;
+  }
+
+  const gsize len = strlen(candidate);
+  if (len < 4u || g_ascii_strcasecmp(candidate + len - 4u, ".pdf") != 0) {
+    return nullptr;
+  }
+  if (!g_file_test(candidate, G_FILE_TEST_IS_REGULAR)) {
+    return nullptr;
+  }
+  return g_steal_pointer(&candidate);
+}
+
+static void dispatch_incoming_pdf(MyApplication* self, const gchar* path) {
+  if (path == nullptr || path[0] == '\0') {
+    return;
+  }
+  if (self->intent_channel != nullptr) {
+    g_autoptr(FlValue) arg = fl_value_new_string(path);
+    fl_method_channel_invoke_method(self->intent_channel, "onOpenExternalPdf",
+                                    arg, nullptr, nullptr, nullptr);
+  } else {
+    g_free(self->pending_initial_pdf_path);
+    self->pending_initial_pdf_path = g_strdup(path);
+  }
+}
+
+static void intent_method_call_cb(FlMethodChannel* channel,
+                                  FlMethodCall* method_call,
+                                  gpointer user_data) {
+  (void)channel;
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* method = fl_method_call_get_name(method_call);
+  g_autoptr(FlMethodResponse) response = nullptr;
+
+  if (g_strcmp0(method, "consumeInitialPdfPath") == 0) {
+    if (self->pending_initial_pdf_path != nullptr) {
+      g_autoptr(FlValue) val =
+          fl_value_new_string(self->pending_initial_pdf_path);
+      g_clear_pointer(&self->pending_initial_pdf_path, g_free);
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(val));
+    } else {
+      g_autoptr(FlValue) val = fl_value_new_null();
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(val));
+    }
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+
+  g_autoptr(GError) error = nullptr;
+  fl_method_call_respond(method_call, response, &error);
+}
+
+static void on_clipboard_image_received(GtkClipboard* clipboard,
+                                        GdkPixbuf* pixbuf,
+                                        gpointer user_data) {
+  (void)clipboard;
+  g_autoptr(FlMethodCall) method_call = FL_METHOD_CALL(user_data);
+  g_autoptr(FlMethodResponse) response = nullptr;
+
+  if (pixbuf != nullptr) {
+    gchar* png_buf = nullptr;
+    gsize png_len = 0;
+    if (gdk_pixbuf_save_to_buffer(pixbuf, &png_buf, &png_len, "png", nullptr,
+                                  nullptr) &&
+        png_buf != nullptr && png_len > 0) {
+      g_autoptr(FlValue) bytes_val = fl_value_new_uint8_list(
+          reinterpret_cast<const uint8_t*>(png_buf), png_len);
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(bytes_val));
+      g_free(png_buf);
+    }
+  }
+
+  if (response == nullptr) {
+    g_autoptr(FlValue) null_val = fl_value_new_null();
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(null_val));
+  }
+
+  g_autoptr(GError) error = nullptr;
+  fl_method_call_respond(method_call, response, &error);
+}
+
+static void stylus_method_call_cb(FlMethodChannel* channel,
+                                  FlMethodCall* method_call,
+                                  gpointer user_data) {
+  (void)channel;
+  (void)user_data;
+  const gchar* method = fl_method_call_get_name(method_call);
+
+  if (g_strcmp0(method, "getClipboardImage") == 0) {
+    GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+    gtk_clipboard_request_image(clipboard, on_clipboard_image_received,
+                                g_object_ref(method_call));
+    return;
+  }
+
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(method, "openUrl") == 0) {
+    gboolean ok = FALSE;
+    FlValue* args = fl_method_call_get_args(method_call);
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+      FlValue* url_val = fl_value_lookup_string(args, "url");
+      if (url_val != nullptr &&
+          fl_value_get_type(url_val) == FL_VALUE_TYPE_STRING) {
+        const gchar* url = fl_value_get_string(url_val);
+        if (url != nullptr && (g_str_has_prefix(url, "http://") ||
+                               g_str_has_prefix(url, "https://"))) {
+          ok = g_app_info_launch_default_for_uri(url, nullptr, nullptr);
+        }
+      }
+    }
+    g_autoptr(FlValue) res_val = fl_value_new_bool(ok);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(res_val));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+
+  g_autoptr(GError) error = nullptr;
+  fl_method_call_respond(method_call, response, &error);
+}
+
+static void on_drag_data_received(GtkWidget* widget,
+                                  GdkDragContext* context,
+                                  gint x,
+                                  gint y,
+                                  GtkSelectionData* data,
+                                  guint info,
+                                  guint time,
+                                  gpointer user_data) {
+  (void)widget;
+  (void)x;
+  (void)y;
+  (void)info;
+  MyApplication* self = MY_APPLICATION(user_data);
+  gboolean handled = FALSE;
+  gchar** uris = gtk_selection_data_get_uris(data);
+  if (uris != nullptr) {
+    for (int i = 0; uris[i] != nullptr; i++) {
+      g_autofree gchar* resolved = resolve_pdf_argument(uris[i]);
+      if (resolved != nullptr) {
+        dispatch_incoming_pdf(self, resolved);
+        handled = TRUE;
+      }
+    }
+    g_strfreev(uris);
+  }
+  gtk_drag_finish(context, handled, FALSE, time);
+}
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
@@ -106,7 +276,16 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_title(window, "PDFREOR");
   }
 
-  gtk_window_set_default_size(window, 1280, 720);
+  gtk_window_set_default_size(window, 1280, 800);
+  gtk_widget_set_size_request(GTK_WIDGET(window), 720, 520);
+
+  GtkTargetEntry drop_targets[] = {
+      {const_cast<gchar*>("text/uri-list"), 0, 0},
+  };
+  gtk_drag_dest_set(GTK_WIDGET(window), GTK_DEST_DEFAULT_ALL, drop_targets, 1,
+                    GDK_ACTION_COPY);
+  g_signal_connect(window, "drag-data-received",
+                   G_CALLBACK(on_drag_data_received), self);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -129,6 +308,22 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  FlBinaryMessenger* messenger =
+      fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+
+  g_clear_object(&self->intent_channel);
+  self->intent_channel = fl_method_channel_new(
+      messenger, "com.yin.pdfreor/intent", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->intent_channel, intent_method_call_cb, self, nullptr);
+
+  g_clear_object(&self->stylus_channel);
+  self->stylus_channel = fl_method_channel_new(
+      messenger, "com.yin.pdfreor/stylus", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->stylus_channel, stylus_method_call_cb, self, nullptr);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -139,6 +334,17 @@ static gboolean my_application_local_command_line(GApplication* application,
   MyApplication* self = MY_APPLICATION(application);
   // Strip out the first argument as it is the binary name.
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
+  if (self->dart_entrypoint_arguments != nullptr) {
+    for (int i = 0; self->dart_entrypoint_arguments[i] != nullptr; i++) {
+      g_autofree gchar* resolved =
+          resolve_pdf_argument(self->dart_entrypoint_arguments[i]);
+      if (resolved != nullptr) {
+        g_free(self->pending_initial_pdf_path);
+        self->pending_initial_pdf_path = g_steal_pointer(&resolved);
+        break;
+      }
+    }
+  }
 
   g_autoptr(GError) error = nullptr;
   if (!g_application_register(application, nullptr, &error)) {
@@ -174,6 +380,9 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  g_clear_object(&self->intent_channel);
+  g_clear_object(&self->stylus_channel);
+  g_clear_pointer(&self->pending_initial_pdf_path, g_free);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }

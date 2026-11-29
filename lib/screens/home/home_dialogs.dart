@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import '../../models/pdf_file_info.dart';
+import '../../services/platform_bridge.dart';
 import '../../widgets/app_toast.dart';
 
 String folderDisplayName(String folderPath) {
@@ -286,7 +287,7 @@ void showPdfFileContextMenu(
   required VoidCallback onOpenReader,
   required VoidCallback onRename,
   required VoidCallback onOpenExternal,
-  required VoidCallback onShare,
+  required VoidCallback onRevealInFolder,
   required VoidCallback onShowDetails,
 }) {
   _showContextMenuSheet(
@@ -311,9 +312,9 @@ void showPdfFileContextMenu(
         onTap: onOpenExternal,
       ),
       _ContextMenuAction(
-        icon: Icons.share_outlined,
-        title: selectedCount > 1 ? 'Share Selected ($selectedCount)' : 'Share',
-        onTap: onShare,
+        icon: Icons.folder_open_rounded,
+        title: PlatformBridge.revealInFolderLabel,
+        onTap: onRevealInFolder,
       ),
       _ContextMenuAction(
         icon: Icons.info_outline,

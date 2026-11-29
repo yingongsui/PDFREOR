@@ -12,13 +12,25 @@ class PagePictureEntry {
 }
 
 class SavedLayerPictureCache {
-  Map<int, PagePictureEntry> _entries = {};
+  final Map<int, PagePictureEntry> _entries = {};
+  final Map<int, int> _builtPageRevisions = {};
   DrawingController? _builtForController;
-  int _version = 0;
-  int _builtVersion = -1;
+  int _builtLayerRevision = -1;
+  int _totalPageBuilds = 0;
 
-  void invalidate() {
-    _version++;
+  @visibleForTesting
+  int get debugCachedPageCount => _entries.length;
+
+  @visibleForTesting
+  int get debugTotalPageBuilds => _totalPageBuilds;
+
+  void invalidate([int? pageNumber]) {
+    if (pageNumber != null) {
+      _entries.remove(pageNumber)?.picture.dispose();
+      _builtPageRevisions.remove(pageNumber);
+      _builtLayerRevision = -1;
+      return;
+    }
     _disposePictures();
   }
 
@@ -27,22 +39,53 @@ class SavedLayerPictureCache {
       for (final entry in _entries.values) {
         entry.picture.dispose();
       }
-      _entries = {};
+      _entries.clear();
     }
-    _builtVersion = -1;
+    _builtPageRevisions.clear();
+    _builtLayerRevision = -1;
   }
 
   Map<int, PagePictureEntry> getOrBuild(DrawingController controller) {
-    if (_builtForController == controller && _builtVersion == _version) {
+    if (!identical(_builtForController, controller)) {
+      _disposePictures();
+      _builtForController = controller;
+    } else if (_builtLayerRevision == controller.savedLayerRevision) {
       return _entries;
     }
 
-    _disposePictures();
-    _builtForController = controller;
-    _builtVersion = _version;
-
     if (controller.strokes.isEmpty && controller.textAnnotations.isEmpty) {
+      _disposePictures();
+      _builtForController = controller;
+      _builtLayerRevision = controller.savedLayerRevision;
       return _entries;
+    }
+
+    final targetRevisions = controller.savedPageRevisions;
+    final dirtyPages = <int>{};
+    for (final entry in targetRevisions.entries) {
+      if (_builtPageRevisions[entry.key] != entry.value) {
+        dirtyPages.add(entry.key);
+      }
+    }
+    for (final cachedPage in _entries.keys) {
+      if (!targetRevisions.containsKey(cachedPage)) {
+        dirtyPages.add(cachedPage);
+      }
+    }
+
+    if (dirtyPages.isEmpty) {
+      _builtLayerRevision = controller.savedLayerRevision;
+      return _entries;
+    }
+
+    for (final page in dirtyPages) {
+      _entries.remove(page)?.picture.dispose();
+      final rev = targetRevisions[page];
+      if (rev != null) {
+        _builtPageRevisions[page] = rev;
+      } else {
+        _builtPageRevisions.remove(page);
+      }
     }
 
     final annotationsByPage = <int, List<DrawnTextAnnotation>>{};
@@ -55,13 +98,20 @@ class SavedLayerPictureCache {
     }
 
     for (final ta in controller.textAnnotations) {
+      if (!dirtyPages.contains(ta.pageNumber)) continue;
       annotationsByPage.putIfAbsent(ta.pageNumber, () => []).add(ta);
       expandPageBounds(ta.pageNumber, ta.getBounds().inflate(4.0));
     }
 
     for (final st in controller.strokes) {
+      if (!dirtyPages.contains(st.pageNumber)) continue;
       strokesByPage.putIfAbsent(st.pageNumber, () => []).add(st);
       expandPageBounds(st.pageNumber, st.getBounds().inflate(st.strokeWidth + 8.0));
+    }
+
+    if (pageBounds.isEmpty) {
+      _builtLayerRevision = controller.savedLayerRevision;
+      return _entries;
     }
 
     final highlightPaint = Paint()
@@ -79,7 +129,6 @@ class SavedLayerPictureCache {
       ..style = PaintingStyle.stroke;
     final dotPaint = Paint()..style = PaintingStyle.fill;
 
-    final nextEntries = <int, PagePictureEntry>{};
     for (final pageNumber in pageBounds.keys) {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
@@ -131,13 +180,14 @@ class SavedLayerPictureCache {
         }
       }
 
-      nextEntries[pageNumber] = PagePictureEntry(
+      _entries[pageNumber] = PagePictureEntry(
         pageBounds[pageNumber]!,
         recorder.endRecording(),
       );
+      _totalPageBuilds++;
     }
 
-    _entries = nextEntries;
+    _builtLayerRevision = controller.savedLayerRevision;
     return _entries;
   }
 

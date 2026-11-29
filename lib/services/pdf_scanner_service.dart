@@ -3,23 +3,66 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/pdf_file_info.dart';
 import 'app_data_directory.dart';
 import 'atomic_file_store.dart';
+
+class PdfLibrarySnapshot {
+  final Set<String> collapsedFolders;
+  final Set<String> hiddenFolders;
+  final String folderSort;
+  final String fileSort;
+  final List<PdfFileInfo> cachedFiles;
+
+  const PdfLibrarySnapshot({
+    required this.collapsedFolders,
+    required this.hiddenFolders,
+    required this.folderSort,
+    required this.fileSort,
+    required this.cachedFiles,
+  });
+}
 
 class PdfScannerService {
   static final PdfScannerService instance = PdfScannerService._internal();
   PdfScannerService._internal();
 
   static const _libraryFileName = 'pdf_library.json';
+  static const int _maxCachedScanFiles = 2000;
   Set<String> _customFolders = {};
   Set<String> _importedFilePaths = {};
   Set<String> _collapsedFolders = {};
   Set<String> _hiddenFolders = {};
+  List<PdfFileInfo> _cachedFiles = [];
   String _folderSort = 'nameAsc';
   String _fileSort = 'dateDesc';
   Future<void>? _loadFuture;
+
+  @visibleForTesting
+  void resetForTesting() {
+    _customFolders = {};
+    _importedFilePaths = {};
+    _collapsedFolders = {};
+    _hiddenFolders = {};
+    _cachedFiles = [];
+    _folderSort = 'nameAsc';
+    _fileSort = 'dateDesc';
+    _loadFuture = null;
+  }
+
+  static bool fileListsHaveSameMetadata(
+    List<PdfFileInfo> a,
+    List<PdfFileInfo> b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (!a[i].hasSameMetadata(b[i])) return false;
+    }
+    return true;
+  }
 
   Future<File> _getLibraryFile() {
     return AppDataDirectory.resolveFile(_libraryFileName);
@@ -53,6 +96,17 @@ class PdfScannerService {
         if (map['fileSort'] is String) {
           _fileSort = map['fileSort'] as String;
         }
+        if (map['cachedFiles'] is List) {
+          final parsed = <PdfFileInfo>[];
+          final seen = <String>{};
+          for (final raw in (map['cachedFiles'] as List)) {
+            final item = PdfFileInfo.fromJson(raw);
+            if (item != null && seen.add(item.path)) {
+              parsed.add(item);
+            }
+          }
+          _cachedFiles = parsed;
+        }
       }
     } catch (_) {}
   }
@@ -60,6 +114,9 @@ class PdfScannerService {
   Future<void> _saveLibrary() async {
     try {
       final file = await _getLibraryFile();
+      final cappedCache = _cachedFiles.length > _maxCachedScanFiles
+          ? _cachedFiles.sublist(0, _maxCachedScanFiles)
+          : _cachedFiles;
       final data = {
         'customFolders': _customFolders.toList(),
         'importedFilePaths': _importedFilePaths.toList(),
@@ -67,9 +124,33 @@ class PdfScannerService {
         'hiddenFolders': _hiddenFolders.toList(),
         'folderSort': _folderSort,
         'fileSort': _fileSort,
+        'cachedFiles': cappedCache.map((f) => f.toJson()).toList(),
       };
       await AtomicFileStore.writeString(file, jsonEncode(data));
     } catch (_) {}
+  }
+
+  Future<PdfLibrarySnapshot> loadInitialSnapshot() async {
+    await _ensureLibraryLoaded();
+    return PdfLibrarySnapshot(
+      collapsedFolders: Set<String>.from(_collapsedFolders),
+      hiddenFolders: Set<String>.from(_hiddenFolders),
+      folderSort: _folderSort,
+      fileSort: _fileSort,
+      cachedFiles: List<PdfFileInfo>.from(_cachedFiles),
+    );
+  }
+
+  Future<void> updateCachedFiles(List<PdfFileInfo> files) async {
+    await _ensureLibraryLoaded();
+    final capped = files.length > _maxCachedScanFiles
+        ? files.sublist(0, _maxCachedScanFiles)
+        : List<PdfFileInfo>.from(files);
+    if (fileListsHaveSameMetadata(_cachedFiles, capped)) {
+      return;
+    }
+    _cachedFiles = capped;
+    await _saveLibrary();
   }
 
   Future<Set<String>> getCollapsedFolders() async {
@@ -230,9 +311,11 @@ class PdfScannerService {
     final rootPaths = directoriesToScan.map((d) => d.path).toList();
     final importedSnapshot = _importedFilePaths.toList();
 
-    return Isolate.run(
+    final scanned = await Isolate.run(
       () => _scanPathsInBackground(rootPaths, importedSnapshot),
     );
+    await updateCachedFiles(scanned);
+    return scanned;
   }
 
   /// Scan a specific user-selected directory in a background isolate.

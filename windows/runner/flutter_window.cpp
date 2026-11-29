@@ -232,6 +232,44 @@ void FlutterWindow::SetupPlatformChannels() {
           return;
         }
 
+        if (method == "revealInFolder") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (args == nullptr) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const auto it = args->find(flutter::EncodableValue("path"));
+          if (it == args->end()) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const auto* raw_path = std::get_if<std::string>(&it->second);
+          if (raw_path == nullptr || raw_path->empty()) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const std::wstring wide_path = Utf16FromUtf8(*raw_path);
+          if (wide_path.empty() ||
+              ::GetFileAttributesW(wide_path.c_str()) ==
+                  INVALID_FILE_ATTRIBUTES) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          wchar_t full_buf[MAX_PATH];
+          const DWORD full_len =
+              ::GetFullPathNameW(wide_path.c_str(), MAX_PATH, full_buf, nullptr);
+          const std::wstring target =
+              (full_len > 0 && full_len < MAX_PATH) ? std::wstring(full_buf)
+                                                    : wide_path;
+          const std::wstring select_arg = L"/select,\"" + target + L"\"";
+          const INT_PTR exec_res = reinterpret_cast<INT_PTR>(
+              ::ShellExecuteW(nullptr, L"open", L"explorer.exe",
+                              select_arg.c_str(), nullptr, SW_SHOWNORMAL));
+          result->Success(flutter::EncodableValue(exec_res > 32));
+          return;
+        }
+
         if (method == "getClipboardImage") {
           std::vector<uint8_t> bytes = ReadClipboardImageBytes(GetHandle());
           if (bytes.empty()) {

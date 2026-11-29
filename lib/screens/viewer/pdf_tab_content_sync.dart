@@ -1,7 +1,7 @@
 part of 'pdf_tab_content.dart';
 
 extension _PdfTabContentSync on PdfTabContentState {
-  static const int _maxDirectMemoryCacheBytes = 256 * 1024 * 1024;
+  static const int _maxDirectMemoryCacheBytes = 64 * 1024 * 1024;
 
   void _rebuildDocumentRef() {
     final bytes = _originalBaseBytes;
@@ -120,22 +120,27 @@ extension _PdfTabContentSync on PdfTabContentState {
   Future<void> _beginInitialDocumentOpen() async {
     final token = ++_initGeneration;
     try {
-      final results = await Future.wait([
-        EditorSettingsService.loadSettings(),
-        _pdfFile.readAsBytes(),
-      ]);
+      final settings = await EditorSettingsService.loadSettings();
       if (!mounted || token != _initGeneration) return;
 
-      final settings = results[0] as EditorSettings;
-      final fileBytes = results[1] as Uint8List;
       final mode = settings.annotationPersistenceMode;
+      final needsInspection = mode != AnnotationPersistenceMode.alwaysFlattened;
+      final needsEagerBytes = Platform.isWindows || needsInspection;
 
-      final inspected = mode == AnnotationPersistenceMode.alwaysFlattened
-          ? null
-          : await PdfExportService.inspectPdfDocument(
+      Uint8List? fileBytes;
+      if (needsEagerBytes) {
+        fileBytes = await _pdfFile.readAsBytes();
+      } else if (!await _pdfFile.exists()) {
+        throw FileSystemException('PDF file does not exist', _pdfFile.path);
+      }
+      if (!mounted || token != _initGeneration) return;
+
+      final inspected = needsInspection && fileBytes != null
+          ? await PdfExportService.inspectPdfDocument(
               fileBytes,
               prepareCleanBaseForEditable: true,
-            );
+            )
+          : null;
       if (!mounted || token != _initGeneration) return;
 
       final bool editableMode;
@@ -158,7 +163,12 @@ extension _PdfTabContentSync on PdfTabContentState {
           inspected.hasEditablePayload &&
           inspected.cleanBaseBytes != null;
       _useInMemoryCleanBaseRef = hasRestorableBase;
-      _originalBaseBytes = hasRestorableBase ? inspected.cleanBaseBytes : fileBytes;
+      // On macOS/Linux when opening a standard PDF without embedded editable payload,
+      // release the Dart heap buffer so read-only tabs hold zero duplicate copies;
+      // _preparePdfExportViewportWidth lazily reloads bytes if the user later saves.
+      _originalBaseBytes = hasRestorableBase
+          ? inspected.cleanBaseBytes
+          : (Platform.isWindows ? fileBytes : null);
       _pendingRestoredBundle = editableMode ? inspected?.bundle : null;
 
       _rebuildDocumentRef();
@@ -218,17 +228,20 @@ extension _PdfTabContentSync on PdfTabContentState {
     final isActivelyDrawingPreview = _drawingController.activeStrokePoints != null ||
         _drawingController.activeShapeStart != null;
     final canUndoNow = _drawingController.canUndo;
+    final canRedoNow = _drawingController.canRedo;
     final dirtyNow = _hasUnsavedChanges;
 
     // During 120-240Hz stylus movement, only _ActiveAnnotationPainter repaints via activeLayerListenable.
-    // Skip rebuilding PdfTabContent and PdfViewerScreen unless undo/dirty state changed.
+    // Skip rebuilding PdfTabContent and PdfViewerScreen unless undo/redo/dirty state changed.
     if (isActivelyDrawingPreview &&
         canUndoNow == _lastCanUndo &&
+        canRedoNow == _lastCanRedo &&
         dirtyNow == _lastNotifiedDirty) {
       return;
     }
 
     _lastCanUndo = canUndoNow;
+    _lastCanRedo = canRedoNow;
     _refresh(() {});
     _notifyDirtyIfChanged();
   }

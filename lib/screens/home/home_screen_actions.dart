@@ -25,32 +25,47 @@ extension _HomeScreenActions on _HomeScreenState {
     }
   }
 
-  Future<void> _startScan() async {
-    if (_isLoading) return;
+  Future<void> _startScan({bool silent = false}) async {
+    if (_isScanRunning) return;
+    _isScanRunning = true;
 
-    _refresh(() {
-      _isLoading = true;
-      _scanStatusText = 'Scanning local folders...';
-    });
+    if (!silent) {
+      _refresh(() {
+        _isLoading = true;
+        _scanStatusText = 'Scanning local folders...';
+      });
+    }
 
     try {
       final files = await _scannerService.scanStorage();
 
       if (mounted) {
-        _refresh(() {
-          _allFiles = files;
-          _isLoading = false;
-          _applyFilterAndSort();
-        });
+        final changed =
+            !PdfScannerService.fileListsHaveSameMetadata(_allFiles, files);
+        if (changed || _isLoading) {
+          _refresh(() {
+            _allFiles = files;
+            _isLoading = false;
+            if (changed) {
+              _applyFilterAndSort();
+            }
+          });
+        }
       }
     } catch (e, stack) {
       debugPrint('Scan error: $e\n$stack');
       if (mounted) {
-        _refresh(() {
-          _isLoading = false;
-        });
-        _showHomeSnackBar('Scan error: $e');
+        if (_isLoading) {
+          _refresh(() {
+            _isLoading = false;
+          });
+        }
+        if (!silent) {
+          _showHomeSnackBar('Scan error: $e');
+        }
       }
+    } finally {
+      _isScanRunning = false;
     }
   }
 
@@ -72,6 +87,7 @@ extension _HomeScreenActions on _HomeScreenState {
           _isLoading = false;
           _applyFilterAndSort();
         });
+        _scannerService.updateCachedFiles(_allFiles).ignore();
         _showHomeSnackBar('Found ${files.length} PDF files');
       }
     } catch (e) {
@@ -93,6 +109,7 @@ extension _HomeScreenActions on _HomeScreenState {
         _mergeDiscoveredFiles(files);
         _applyFilterAndSort();
       });
+      _scannerService.updateCachedFiles(_allFiles).ignore();
       _showHomeSnackBar('Imported ${files.length} files');
     }
   }
@@ -174,16 +191,10 @@ extension _HomeScreenActions on _HomeScreenState {
     }
   }
 
-  Future<void> _shareFile(PdfFileInfo file) async {
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          text: file.name,
-        ),
-      );
-    } catch (e) {
-      _showHomeSnackBar('Share failed: $e');
+  Future<void> _revealFileInFolder(PdfFileInfo file) async {
+    final ok = await PlatformBridge.revealFileInFolder(file.path);
+    if (!ok && mounted) {
+      _showHomeSnackBar('Unable to reveal file in folder.');
     }
   }
 
@@ -229,6 +240,7 @@ extension _HomeScreenActions on _HomeScreenState {
         }
         _applyFilterAndSort();
       });
+      _scannerService.updateCachedFiles(_allFiles).ignore();
 
       _showHomeSnackBar(
         'Renamed to "$newFileName"',
@@ -459,22 +471,6 @@ extension _HomeScreenActions on _HomeScreenState {
     _pushViewerRoute(activeFile);
   }
 
-  Future<void> _shareSelectedFiles() async {
-    final filesToShare = _allFiles
-        .where((f) => _selectedFilePaths.contains(f.path))
-        .map((f) => XFile(f.path))
-        .toList();
-    if (filesToShare.isEmpty) return;
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          files: filesToShare,
-          text: '${filesToShare.length} PDF files',
-        ),
-      );
-    } catch (_) {}
-  }
-
   Future<void> _deleteSelectedFiles() async {
     final count = _selectedFilePaths.length;
     if (count == 0) return;
@@ -526,6 +522,7 @@ extension _HomeScreenActions on _HomeScreenState {
           _selectedFilePaths.clear();
           _applyFilterAndSort();
         });
+        _scannerService.updateCachedFiles(_allFiles).ignore();
       }
     }
   }
@@ -593,13 +590,7 @@ extension _HomeScreenActions on _HomeScreenState {
       onOpenReader: () => _openSelectedFilesInReader(file),
       onRename: () => _promptRenameFile(file),
       onOpenExternal: () => _openExternal(file),
-      onShare: () {
-        if (_selectedFilePaths.length > 1) {
-          _shareSelectedFiles();
-        } else {
-          _shareFile(file);
-        }
-      },
+      onRevealInFolder: () => _revealFileInFolder(file),
       onShowDetails: () => _showFileDetails(file),
     );
   }
