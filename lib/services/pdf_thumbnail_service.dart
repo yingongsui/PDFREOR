@@ -306,7 +306,11 @@ class PdfThumbnailService {
           if (_isEpochCurrent(filePath, pathEpoch, globalEpoch)) {
             _putInMemory(memKey, bytes);
             unawaited(
-              AtomicFileStore.writeBytes(cacheFile, bytes)
+              AtomicFileStore.writeBytes(
+                cacheFile,
+                bytes,
+                shouldWrite: () => _isEpochCurrent(filePath, pathEpoch, globalEpoch),
+              )
                   .then((_) => _scheduleDiskPrune())
                   .catchError((_) {}),
             );

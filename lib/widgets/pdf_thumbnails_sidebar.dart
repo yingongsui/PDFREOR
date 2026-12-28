@@ -31,15 +31,24 @@ class _PdfThumbnailsSidebarState extends State<PdfThumbnailsSidebar> {
     super.initState();
     _scrollController = ScrollController();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients && widget.currentPage > 1) {
-        final screenSize = MediaQuery.of(context).size;
-        final isTablet = screenSize.shortestSide >= 600;
-        final cols = isTablet ? 2 : 1;
-        final targetRow = (widget.currentPage - 1) ~/ cols;
-        final targetOffset = targetRow * 190.0;
-        final maxScroll = _scrollController.position.maxScrollExtent;
-        _scrollController.jumpTo(targetOffset.clamp(0.0, maxScroll));
+      if (!mounted || !_scrollController.hasClients || widget.currentPage <= 1) {
+        return;
       }
+      final screenSize = MediaQuery.sizeOf(context);
+      final isTablet = screenSize.shortestSide >= 600;
+      final cols = isTablet ? 2 : 1;
+      final sidebarWidth = isTablet
+          ? math.min(340.0, screenSize.width * 0.45)
+          : math.min(136.0, screenSize.width * 0.38);
+      final pad = isTablet ? 12.0 : 8.0;
+      final crossSpacing = isTablet ? 10.0 : 8.0;
+      final mainSpacing = isTablet ? 12.0 : 10.0;
+      final itemWidth = (sidebarWidth - pad * 2 - crossSpacing * (cols - 1)) / cols;
+      final itemHeight = itemWidth / 0.72;
+      final targetRow = (widget.currentPage - 1) ~/ cols;
+      final targetOffset = targetRow * (itemHeight + mainSpacing);
+      final maxScroll = _scrollController.position.maxScrollExtent;
+      _scrollController.jumpTo(targetOffset.clamp(0.0, maxScroll));
     });
   }
 
@@ -193,14 +202,14 @@ class _ThumbnailCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: isCurrent
-                ? const Color(0xFF1E90FF)
+                ? theme.colorScheme.primary
                 : theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
             width: isCurrent ? 2.2 : 1.0,
           ),
           boxShadow: isCurrent
               ? [
                   BoxShadow(
-                    color: const Color(0xFF1E90FF).withValues(alpha: 0.35),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.35),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -240,7 +249,7 @@ class _ThumbnailCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 decoration: BoxDecoration(
                   color: isCurrent
-                      ? const Color(0xFF1E90FF).withValues(alpha: 0.9)
+                      ? theme.colorScheme.primary.withValues(alpha: 0.9)
                       : Colors.black.withValues(alpha: 0.6),
                 ),
                 child: Text(

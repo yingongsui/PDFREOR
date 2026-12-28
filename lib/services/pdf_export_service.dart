@@ -348,16 +348,19 @@ class PdfExportService {
     final first = needle[0];
     final last = needle[nLen - 1];
     final limit = length - nLen;
-    for (int i = 0; i <= limit; i++) {
-      if (haystack[i] != first || haystack[i + nLen - 1] != last) continue;
-      bool match = true;
-      for (int j = 1; j < nLen - 1; j++) {
-        if (haystack[i + j] != needle[j]) {
-          match = false;
-          break;
+    int i = haystack.indexOf(first, 0);
+    while (i != -1 && i <= limit) {
+      if (haystack[i + nLen - 1] == last) {
+        bool match = true;
+        for (int j = 1; j < nLen - 1; j++) {
+          if (haystack[i + j] != needle[j]) {
+            match = false;
+            break;
+          }
         }
+        if (match) return true;
       }
-      if (match) return true;
+      i = haystack.indexOf(first, i + 1);
     }
     return false;
   }
@@ -371,29 +374,50 @@ class PdfExportService {
     return false;
   }
 
-  /// Streams through [file] using a small fixed-size buffer (256 KB) to check
+  /// Streams through [file] using a fixed-size buffer (1 MB default) to check
   /// whether it contains any PDFREOR editable stream/attachment marker without
-  /// loading multi-hundred-MB PDFs into memory.
+  /// loading multi-hundred-MB PDFs into memory. Checks the tail chunk first so
+  /// recently saved Advanced PDFs match immediately.
   @visibleForTesting
   static bool fileContainsEditableMarkerSync(
     File file, {
-    int chunkSize = 256 * 1024,
+    int chunkSize = 1024 * 1024,
   }) {
     final raf = file.openSync(mode: FileMode.read);
     try {
+      final fileLen = raf.lengthSync();
+      if (fileLen == 0) return false;
+
       final overlap = _maxEditableMarkerLength;
       final effectiveChunk = math.max(chunkSize, overlap * 2);
       final buffer = Uint8List(effectiveChunk + overlap);
+
+      // Fast path: check the trailing chunk first for incremental Advanced saves.
+      if (fileLen > effectiveChunk) {
+        final tailStart = fileLen - effectiveChunk;
+        raf.setPositionSync(tailStart);
+        final tailRead = raf.readIntoSync(buffer, 0, effectiveChunk);
+        if (tailRead > 0 && _containsAnyEditableMarker(buffer, tailRead)) {
+          return true;
+        }
+        raf.setPositionSync(0);
+      }
+
+      int scannedUpTo = 0;
+      final scanLimit = fileLen > effectiveChunk ? fileLen - effectiveChunk + overlap : fileLen;
       int carry = 0;
 
-      while (true) {
-        final bytesRead = raf.readIntoSync(buffer, carry, carry + effectiveChunk);
+      while (scannedUpTo < scanLimit) {
+        final remaining = scanLimit - scannedUpTo;
+        final toRead = math.min(effectiveChunk, remaining);
+        final bytesRead = raf.readIntoSync(buffer, carry, carry + toRead);
         if (bytesRead <= 0) break;
+        scannedUpTo += bytesRead;
         final total = carry + bytesRead;
         if (_containsAnyEditableMarker(buffer, total)) {
           return true;
         }
-        if (bytesRead < effectiveChunk) break;
+        if (bytesRead < toRead) break;
         carry = math.min(overlap - 1, total);
         buffer.setRange(0, carry, buffer, total - carry);
       }
@@ -428,7 +452,7 @@ class PdfExportService {
             doc,
             disableIncrementalUpdate: fileBytes.length <= 25 * 1024 * 1024,
           );
-          cleanBaseBytes = Uint8List.fromList(doc.saveAsBytesSync());
+          cleanBaseBytes = doc.saveAsBytesSync();
         } else {
           cleanBaseBytes = fileBytes;
         }

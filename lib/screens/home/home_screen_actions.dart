@@ -90,7 +90,10 @@ extension _HomeScreenActions on _HomeScreenState {
   }
 
   Future<void> _startScan({bool silent = false}) async {
-    if (_isScanInFlight) return;
+    if (_isScanInFlight) {
+      _rescanPending = true;
+      return;
+    }
     _isScanInFlight = true;
 
     if (!silent) {
@@ -109,6 +112,15 @@ extension _HomeScreenActions on _HomeScreenState {
           _refresh(() {
             if (hasListChanged) {
               _allFiles = files;
+              final validPaths = {for (final f in files) f.path};
+              _selectedFilePaths.removeWhere((p) => !validPaths.contains(p));
+              if (_selectedFilePaths.isEmpty) {
+                _isSelectionMode = false;
+              }
+              _clipboardFiles.removeWhere((f) => !validPaths.contains(f.path));
+              if (_clipboardFiles.isEmpty) {
+                _isCutMode = false;
+              }
               _applyFilterAndSort();
             }
             _isLoading = false;
@@ -129,6 +141,10 @@ extension _HomeScreenActions on _HomeScreenState {
       }
     } finally {
       _isScanInFlight = false;
+      if (_rescanPending && mounted) {
+        _rescanPending = false;
+        unawaited(_startScan(silent: true));
+      }
     }
   }
 
@@ -317,6 +333,14 @@ extension _HomeScreenActions on _HomeScreenState {
         final idx = _allFiles.indexWhere((f) => f.path == file.path);
         if (idx != -1) {
           _allFiles[idx] = updatedFileInfo;
+        }
+        if (_selectedFilePaths.remove(file.path)) {
+          _selectedFilePaths.add(newPath);
+        }
+        for (int i = 0; i < _clipboardFiles.length; i++) {
+          if (_clipboardFiles[i].path == file.path) {
+            _clipboardFiles[i] = updatedFileInfo;
+          }
         }
         _applyFilterAndSort();
       });

@@ -27,19 +27,19 @@ class PdfThumbnailCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dateFormat = _dateFormat;
-    const dodgerBlue = Color(0xFF1E90FF);
+    final primary = theme.colorScheme.primary;
 
     return Card(
       elevation: isOpen ? 4 : 2,
       shadowColor: isOpen
-          ? dodgerBlue.withValues(alpha: 0.3)
+          ? primary.withValues(alpha: 0.3)
           : theme.colorScheme.shadow.withValues(alpha: 0.15),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: isSelected
-            ? BorderSide(color: theme.colorScheme.primary, width: 2.5)
+            ? BorderSide(color: primary, width: 2.5)
             : isOpen
-                ? const BorderSide(color: dodgerBlue, width: 2.5)
+                ? BorderSide(color: primary, width: 2.5)
                 : BorderSide(
                     color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
                   ),

@@ -386,7 +386,10 @@ void main() {
                 onStylusOnlyModeToggled: (_) {},
                 onUndo: () {},
                 onManagePages: () {},
-                onSave: () => saveCount++,
+                onSave: () {
+                  saveCount++;
+                  return true;
+                },
                 onSaveOptions: () => saveOptionsCount++,
               ),
             ],

@@ -286,18 +286,18 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                     decoration: BoxDecoration(
                       color: isFindOpen
-                          ? const Color(0xFF1E90FF).withValues(alpha: 0.16)
+                          ? theme.colorScheme.primary.withValues(alpha: 0.16)
                           : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.8),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: const Color(0xFF1E90FF),
+                        color: theme.colorScheme.primary,
                         width: 1.4,
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.search_rounded,
                       size: 18,
-                      color: Color(0xFF1E90FF),
+                      color: theme.colorScheme.primary,
                     ),
                   ),
                 ),
@@ -330,7 +330,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                               color: (_tabKeys[tabs[i].path]?.currentState?.hasUnsavedChanges ?? false)
                                   ? Colors.red.shade600
                                   : (i == activeIdx
-                                      ? const Color(0xFF1E90FF)
+                                      ? theme.colorScheme.primary
                                       : theme.colorScheme.onSurfaceVariant),
                             ),
                             const SizedBox(width: 10),
@@ -342,7 +342,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: i == activeIdx ? FontWeight.bold : FontWeight.normal,
-                                  color: i == activeIdx ? const Color(0xFF1E90FF) : null,
+                                  color: i == activeIdx ? theme.colorScheme.primary : null,
                                 ),
                               ),
                             ),
@@ -351,7 +351,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF1E90FF),
+                                  color: theme.colorScheme.primary,
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: const Text(
@@ -375,25 +375,25 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                     color: theme.colorScheme.primaryContainer.withValues(alpha: 0.8),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: const Color(0xFF1E90FF),
+                      color: theme.colorScheme.primary,
                       width: 1.4,
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.tab_rounded,
                         size: 16,
-                        color: Color(0xFF1E90FF),
+                        color: theme.colorScheme.primary,
                       ),
                       const SizedBox(width: 5),
                       Text(
                         '${tabs.length}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E90FF),
+                          color: theme.colorScheme.primary,
                         ),
                       ),
                     ],
@@ -412,17 +412,17 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                     color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.8),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: const Color(0xFF1E90FF),
+                      color: theme.colorScheme.primary,
                       width: 1.4,
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.auto_stories_outlined,
                         size: 16,
-                        color: Color(0xFF1E90FF),
+                        color: theme.colorScheme.primary,
                       ),
                       const SizedBox(width: 6),
                       ValueListenableBuilder<(int, int)>(
@@ -430,10 +430,10 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                         builder: (context, info, _) {
                           return Text(
                             '${info.$1} / ${info.$2}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E90FF),
+                              color: theme.colorScheme.primary,
                             ),
                           );
                         },

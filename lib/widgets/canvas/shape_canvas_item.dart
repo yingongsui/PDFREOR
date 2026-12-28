@@ -14,12 +14,14 @@ class _SingleShapePainter extends CustomPainter {
   final bool isSelected;
   final double kPadding;
   final double scale;
+  final Color selectionColor;
 
   _SingleShapePainter({
     required DrawnShape shape,
     required this.isSelected,
     required this.kPadding,
     required this.scale,
+    required this.selectionColor,
   })  : type = shape.type,
         start = shape.start,
         end = shape.end,
@@ -48,7 +50,7 @@ class _SingleShapePainter extends CustomPainter {
 
     if (isSelected) {
       final highlightPaint = Paint()
-        ..color = const Color(0xFF2196F3).withValues(alpha: 0.5)
+        ..color = selectionColor.withValues(alpha: 0.5)
         ..strokeWidth = math.max(1.0, 1.5 / scale)
         ..style = PaintingStyle.stroke;
 
@@ -74,7 +76,8 @@ class _SingleShapePainter extends CustomPainter {
         oldDelegate.color != color ||
         oldDelegate.strokeWidth != strokeWidth ||
         oldDelegate.isSelected != isSelected ||
-        oldDelegate.scale != scale;
+        oldDelegate.scale != scale ||
+        oldDelegate.selectionColor != selectionColor;
   }
 }
 
@@ -227,7 +230,7 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
     final content = SizedBox(
       width: boxWidth,
       height: boxHeight,
-      child: Stack(
+      child: DocumentStack(
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
@@ -237,6 +240,7 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
                 isSelected: widget.isSelected,
                 kPadding: kPadding,
                 scale: scale,
+                selectionColor: Theme.of(context).colorScheme.primary,
               ),
             ),
           ),

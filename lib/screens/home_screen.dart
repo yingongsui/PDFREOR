@@ -41,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool _isLoading = false;
   bool _isScanInFlight = false;
+  bool _rescanPending = false;
   bool _hasPermission = true;
   String _scanStatusText = '';
   bool _isViewerRouteOpen = false;

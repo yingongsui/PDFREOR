@@ -246,7 +246,8 @@ List<Rect> mergeCollinearRects(List<Rect> rects) {
 }
 
 /// Counts '%%EOF' markers in [bytes] to detect accumulated incremental PDF revisions.
-int countPdfEofMarkers(Uint8List bytes) {
+/// When [stopAfter] is provided, returns early once that count is reached.
+int countPdfEofMarkers(Uint8List bytes, {int? stopAfter}) {
   int count = 0;
   final limit = bytes.length - 4;
   for (int i = 0; i < limit; i++) {
@@ -256,6 +257,9 @@ int countPdfEofMarkers(Uint8List bytes) {
         bytes[i + 3] == 79 &&
         bytes[i + 4] == 70) {
       count++;
+      if (stopAfter != null && count >= stopAfter) {
+        return count;
+      }
       i += 4;
     }
   }
@@ -333,4 +337,14 @@ int findOrigPageIndex(List<Rect> origPageBounds, double y) {
     }
   }
   return low;
+}
+
+/// Resolves the canonical page index for a shape using its vertical midpoint so
+/// drawing, snapshot collection, and Advanced persistence agree on cross-page shapes.
+int findShapeOrigPageIndex(
+  List<Rect> origPageBounds,
+  double startY,
+  double endY,
+) {
+  return findOrigPageIndex(origPageBounds, (startY + endY) * 0.5);
 }

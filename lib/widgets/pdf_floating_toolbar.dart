@@ -28,7 +28,7 @@ class PdfFloatingToolbar extends StatefulWidget {
   final VoidCallback onUndo;
   final VoidCallback? onRedo;
   final VoidCallback onManagePages;
-  final VoidCallback onSave;
+  final FutureOr<bool> Function() onSave;
   final VoidCallback? onSaveOptions;
 
   const PdfFloatingToolbar({
@@ -65,41 +65,45 @@ class PdfFloatingToolbar extends StatefulWidget {
 }
 
 class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
-  late Offset _position;
+  late final ValueNotifier<Offset> _positionNotifier;
   late bool _isCollapsed;
   bool _isSavingToolbar = false;
   bool _showSaveSuccess = false;
   Timer? _saveFeedbackTimer;
 
+  Offset _clampPosition(Offset raw, double toolbarWidth, Size screenSize) {
+    final padding = MediaQuery.paddingOf(context);
+    final topMin = math.max(50.0, padding.top + 8.0);
+    final bottomMax = math.max(topMin, screenSize.height - 120.0 - padding.bottom);
+    return Offset(
+      raw.dx.clamp(4.0, math.max(4.0, screenSize.width - toolbarWidth - 4.0)),
+      raw.dy.clamp(topMin, bottomMax),
+    );
+  }
+
   void _handlePanUpdate(DragUpdateDetails details) {
-    setState(() {
-      _position += details.delta;
-    });
+    _positionNotifier.value = _positionNotifier.value + details.delta;
   }
 
   void _handlePanEnd(DragEndDetails details, double toolbarWidth, Size screenSize) {
-    final topMin = math.max(50.0, MediaQuery.paddingOf(context).top + 8.0);
-    final bottomMax = math.max(topMin, screenSize.height - 120.0 - MediaQuery.paddingOf(context).bottom);
-    final clampedPos = Offset(
-      _position.dx.clamp(4.0, math.max(4.0, screenSize.width - toolbarWidth - 4.0)),
-      _position.dy.clamp(topMin, bottomMax),
-    );
-    setState(() {
-      _position = clampedPos;
-    });
+    final clampedPos = _clampPosition(_positionNotifier.value, toolbarWidth, screenSize);
+    _positionNotifier.value = clampedPos;
     widget.onPositionChanged?.call(clampedPos);
   }
 
   @override
   void initState() {
     super.initState();
-    _position = widget.initialPosition ?? const Offset(12, 100);
+    _positionNotifier = ValueNotifier<Offset>(
+      widget.initialPosition ?? const Offset(12, 100),
+    );
     _isCollapsed = widget.initialIsCollapsed;
   }
 
   @override
   void dispose() {
     _saveFeedbackTimer?.cancel();
+    _positionNotifier.dispose();
     super.dispose();
   }
 
@@ -108,7 +112,7 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
     super.didUpdateWidget(oldWidget);
     if (widget.initialPosition != null &&
         oldWidget.initialPosition != widget.initialPosition) {
-      _position = widget.initialPosition!;
+      _positionNotifier.value = widget.initialPosition!;
     }
     if (oldWidget.initialIsCollapsed != widget.initialIsCollapsed) {
       _isCollapsed = widget.initialIsCollapsed;
@@ -139,10 +143,7 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
             widget.activeTool == EditorTool.select ||
             widget.isEraserActive);
 
-    return Positioned(
-      left: _position.dx.clamp(4.0, math.max(4.0, screenSize.width - toolbarWidth - 4.0)),
-      top: _position.dy.clamp(50.0, math.max(50.0, screenSize.height - 120.0)),
-      child: Material(
+    final toolbarCard = Material(
         elevation: 6,
         shadowColor: Colors.black38,
         borderRadius: BorderRadius.circular(28),
@@ -374,21 +375,23 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
                                           _isSavingToolbar = true;
                                         });
                                         try {
-                                          await Future.sync(() => widget.onSave());
+                                          final saved = await Future.sync(widget.onSave);
                                           if (mounted) {
                                             setState(() {
                                               _isSavingToolbar = false;
-                                              _showSaveSuccess = true;
+                                              _showSaveSuccess = saved;
                                             });
-                                            _saveFeedbackTimer?.cancel();
-                                            _saveFeedbackTimer = Timer(
-                                              const Duration(milliseconds: 1800),
-                                              () {
-                                                if (mounted) {
-                                                  setState(() => _showSaveSuccess = false);
-                                                }
-                                              },
-                                            );
+                                            if (saved) {
+                                              _saveFeedbackTimer?.cancel();
+                                              _saveFeedbackTimer = Timer(
+                                                const Duration(milliseconds: 1800),
+                                                () {
+                                                  if (mounted) {
+                                                    setState(() => _showSaveSuccess = false);
+                                                  }
+                                                },
+                                              );
+                                            }
                                           }
                                         } catch (_) {
                                           if (mounted) {
@@ -460,7 +463,19 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
                   ],
                 ),
         ),
-      ),
+      );
+
+    return ValueListenableBuilder<Offset>(
+      valueListenable: _positionNotifier,
+      child: toolbarCard,
+      builder: (context, pos, child) {
+        final clamped = _clampPosition(pos, toolbarWidth, screenSize);
+        return Positioned(
+          left: clamped.dx,
+          top: clamped.dy,
+          child: child!,
+        );
+      },
     );
   }
 

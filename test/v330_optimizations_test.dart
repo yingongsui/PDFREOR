@@ -163,7 +163,7 @@ void main() {
                   onUndo: () {},
                   onRedo: () => redoTapped++,
                   onManagePages: () {},
-                  onSave: () {},
+                  onSave: () => true,
                 ),
               ],
             ),

@@ -45,6 +45,10 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
 
         @Volatile
         private var initialPdfConsumed = false
+
+        // Process-scoped executor so external PDF resolution survives Activity
+        // destruction while the cached FlutterEngine stays alive.
+        private val intentExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     }
 
     private val STYLUS_CHANNEL = "com.yin.pdfreor/stylus"
@@ -206,40 +210,48 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                     try {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         val clip = clipboard.primaryClip
-                        var imageUri: Uri? = null
-                        var imageMime: String? = null
+                        val candidateUris = mutableListOf<Uri>()
                         if (clip != null && clip.itemCount > 0) {
                             for (i in 0 until clip.itemCount) {
-                                val item = clip.getItemAt(i)
-                                val uri = item.uri
+                                val uri = clip.getItemAt(i).uri
                                 if (uri != null) {
-                                    val mime = contentResolver.getType(uri)
-                                    if (mime == null || mime.startsWith("image/")) {
-                                        imageUri = uri
-                                        imageMime = mime
-                                        break
-                                    }
+                                    candidateUris.add(uri)
                                 }
                             }
                         }
-                        if (imageUri == null) {
+                        if (candidateUris.isEmpty()) {
                             result.success(null)
                         } else {
-                            val targetUri = imageUri
-                            val targetMime = imageMime
-                            bgExecutor.execute {
-                                var compacted: ByteArray? = null
-                                try {
-                                    val raw = readStreamBounded(targetUri, MAX_CLIPBOARD_IMAGE_BYTES)
-                                    if (raw != null && raw.isNotEmpty()) {
-                                        compacted = compactClipboardImageBytes(raw, targetMime)
+                            try {
+                                bgExecutor.execute {
+                                    var compacted: ByteArray? = null
+                                    try {
+                                        var imageUri: Uri? = null
+                                        var imageMime: String? = null
+                                        for (uri in candidateUris) {
+                                            val mime = contentResolver.getType(uri)
+                                            if (mime == null || mime.startsWith("image/")) {
+                                                imageUri = uri
+                                                imageMime = mime
+                                                break
+                                            }
+                                        }
+                                        if (imageUri != null) {
+                                            val raw = readStreamBounded(imageUri, MAX_CLIPBOARD_IMAGE_BYTES)
+                                            if (raw != null && raw.isNotEmpty()) {
+                                                compacted = compactClipboardImageBytes(raw, imageMime)
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        Log.e("PdfReorClipboard", "Error reading clipboard image: $e")
                                     }
-                                } catch (e: Exception) {
-                                    Log.e("PdfReorClipboard", "Error reading clipboard image: $e")
+                                    runOnUiThread {
+                                        result.success(compacted)
+                                    }
                                 }
-                                runOnUiThread {
-                                    result.success(compacted)
-                                }
+                            } catch (e: java.util.concurrent.RejectedExecutionException) {
+                                Log.w("PdfReorClipboard", "Clipboard executor shut down: $e")
+                                result.success(null)
                             }
                         }
                     } catch (e: Exception) {
@@ -264,56 +276,14 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                 }
                 "getStorageVolumes" -> {
                     try {
-                        val list = mutableListOf<String>()
-                        val sm = getSystemService(Context.STORAGE_SERVICE) as? android.os.storage.StorageManager
-                        if (sm != null) {
-                            for (vol in sm.storageVolumes) {
-                                val state = vol.state
-                                if (state == Environment.MEDIA_MOUNTED || state == Environment.MEDIA_MOUNTED_READ_ONLY) {
-                                    var path: String? = null
-                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                                        val dir = vol.directory
-                                        if (dir != null) {
-                                            path = dir.absolutePath
-                                        }
-                                    }
-                                    if (path == null) {
-                                        try {
-                                            val getPath = vol.javaClass.getMethod("getPath")
-                                            path = getPath.invoke(vol) as? String
-                                        } catch (_: Exception) {}
-                                    }
-                                    if (path != null && path.isNotBlank() && !list.contains(path)) {
-                                        list.add(path)
-                                    }
-                                }
+                        bgExecutor.execute {
+                            val volumes = collectStorageVolumes()
+                            runOnUiThread {
+                                result.success(volumes)
                             }
                         }
-
-                        try {
-                            val extDirs = getExternalFilesDirs(null)
-                            if (extDirs != null) {
-                                for (extFile in extDirs) {
-                                    if (extFile != null) {
-                                        val absPath = extFile.absolutePath
-                                        val idx = absPath.indexOf("/Android/")
-                                        if (idx != -1) {
-                                            val root = absPath.substring(0, idx)
-                                            if (root.isNotBlank() && !list.contains(root)) {
-                                                list.add(root)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } catch (_: Exception) {}
-
-                        if (list.isEmpty()) {
-                            list.add(Environment.getExternalStorageDirectory().absolutePath)
-                        }
-                        result.success(list)
-                    } catch (e: Exception) {
-                        Log.e("MainActivity", "Error getting storage volumes: $e")
+                    } catch (e: java.util.concurrent.RejectedExecutionException) {
+                        Log.w("MainActivity", "Storage volume executor shut down: $e")
                         result.success(listOf("/storage/emulated/0"))
                     }
                 }
@@ -321,6 +291,62 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                     result.notImplemented()
                 }
             }
+        }
+    }
+
+    private fun collectStorageVolumes(): List<String> {
+        return try {
+            val list = mutableListOf<String>()
+            val sm = getSystemService(Context.STORAGE_SERVICE) as? android.os.storage.StorageManager
+            if (sm != null) {
+                for (vol in sm.storageVolumes) {
+                    val state = vol.state
+                    if (state == Environment.MEDIA_MOUNTED || state == Environment.MEDIA_MOUNTED_READ_ONLY) {
+                        var path: String? = null
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                            val dir = vol.directory
+                            if (dir != null) {
+                                path = dir.absolutePath
+                            }
+                        }
+                        if (path == null) {
+                            try {
+                                val getPath = vol.javaClass.getMethod("getPath")
+                                path = getPath.invoke(vol) as? String
+                            } catch (_: Exception) {}
+                        }
+                        if (path != null && path.isNotBlank() && !list.contains(path)) {
+                            list.add(path)
+                        }
+                    }
+                }
+            }
+
+            try {
+                val extDirs = getExternalFilesDirs(null)
+                if (extDirs != null) {
+                    for (extFile in extDirs) {
+                        if (extFile != null) {
+                            val absPath = extFile.absolutePath
+                            val idx = absPath.indexOf("/Android/")
+                            if (idx != -1) {
+                                val root = absPath.substring(0, idx)
+                                if (root.isNotBlank() && !list.contains(root)) {
+                                    list.add(root)
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+
+            if (list.isEmpty()) {
+                list.add(Environment.getExternalStorageDirectory().absolutePath)
+            }
+            list
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Error getting storage volumes: $e")
+            listOf("/storage/emulated/0")
         }
     }
 
@@ -450,22 +476,38 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
         val uri = incoming.data ?: return
         incoming.putExtra(EXTRA_PDF_INTENT_HANDLED, true)
 
-        bgExecutor.execute {
-            val resolvedPath = resolvePdfUriToPath(uri) ?: return@execute
-            runOnUiThread {
-                val activeChannel = intentChannel
-                if ((notifyLive || initialPdfConsumed) && activeChannel != null) {
-                    activeChannel.invokeMethod("onOpenExternalPdf", resolvedPath)
-                } else {
-                    pendingPdfPath = resolvedPath
+        val appCtx = applicationContext
+        try {
+            intentExecutor.execute {
+                val resolvedPath = resolvePdfUriToPath(appCtx, uri) ?: return@execute
+                runOnUiThread {
+                    val activeChannel = intentChannel
+                    if ((notifyLive || initialPdfConsumed) && activeChannel != null && !isDestroyed) {
+                        activeChannel.invokeMethod("onOpenExternalPdf", resolvedPath)
+                    } else {
+                        pendingPdfPath = resolvedPath
+                    }
                 }
             }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            Log.w("MainActivity", "Intent executor rejected task: $e")
         }
     }
 
     private fun shortUriHash(raw: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
         return digest.take(6).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun truncateUtf8(text: String, maxBytes: Int): String {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size <= maxBytes) return text
+        var end = maxBytes
+        // Avoid slicing in the middle of a multi-byte UTF-8 sequence
+        while (end > 0 && (bytes[end].toInt() and 0xC0) == 0x80) {
+            end--
+        }
+        return String(bytes, 0, end, Charsets.UTF_8).ifEmpty { "document" }
     }
 
     private fun pruneExternalPdfCache(importDir: File) {
@@ -480,7 +522,9 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
         } catch (_: Exception) {}
     }
 
-    private fun resolvePdfUriToPath(uri: Uri): String? {
+    private fun resolvePdfUriToPath(ctx: Context, uri: Uri): String? {
+        var tempFile: File? = null
+        var renamed = false
         try {
             if (uri.scheme == "file") {
                 val p = uri.path
@@ -490,7 +534,7 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
             }
 
             // Attempt direct storage path resolution for externalstorage DocumentsProvider
-            if (uri.scheme == "content" && DocumentsContract.isDocumentUri(this, uri)) {
+            if (uri.scheme == "content" && DocumentsContract.isDocumentUri(ctx, uri)) {
                 if (uri.authority == "com.android.externalstorage.documents") {
                     val docId = DocumentsContract.getDocumentId(uri)
                     val split = docId.split(":")
@@ -512,8 +556,9 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
 
             // Fallback: copy content:// stream to app cache while preserving display filename
             if (uri.scheme == "content") {
+                val resolver = ctx.contentResolver
                 var displayName: String? = null
-                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                         if (idx >= 0) {
@@ -529,43 +574,54 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                     safeName = "$safeName.pdf"
                 }
 
-                val importDir = File(cacheDir, "external_pdfs")
+                val importDir = File(ctx.cacheDir, "external_pdfs")
                 if (!importDir.exists()) {
                     importDir.mkdirs()
                 }
-                val uniqueName = "${shortUriHash(uri.toString())}_$safeName"
+                val prefix = "${shortUriHash(uri.toString())}_"
+                // Leave headroom for ".tmp" so total filename never exceeds 255 UTF-8 bytes
+                val maxBaseBytes = 255 - prefix.toByteArray(Charsets.UTF_8).size - 8 // ".pdf.tmp"
+                val stem = safeName.substring(0, safeName.length - 4)
+                val truncatedStem = truncateUtf8(stem, maxBaseBytes.coerceAtLeast(16))
+                val uniqueName = "$prefix$truncatedStem.pdf"
                 val destFile = File(importDir, uniqueName)
-                val tempFile = File(importDir, "$uniqueName.tmp")
-                contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(tempFile).use { output ->
+                val outTemp = File(importDir, "$uniqueName.tmp")
+                tempFile = outTemp
+                resolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(outTemp).use { output ->
                         input.copyTo(output)
                         output.fd.sync()
                     }
                 }
-                if (tempFile.exists() && tempFile.length() > 0L) {
+                if (outTemp.exists() && outTemp.length() > 0L) {
                     if (destFile.exists()) {
                         destFile.delete()
                     }
-                    if (!tempFile.renameTo(destFile)) {
-                        tempFile.copyTo(destFile, overwrite = true)
-                        tempFile.delete()
+                    if (!outTemp.renameTo(destFile)) {
+                        outTemp.copyTo(destFile, overwrite = true)
+                    } else {
+                        renamed = true
                     }
                     pruneExternalPdfCache(importDir)
                     return destFile.absolutePath
-                } else {
-                    tempFile.delete()
                 }
             }
         } catch (e: Exception) {
             Log.e("MainActivity", "Error resolving external PDF URI: $e")
+        } finally {
+            if (!renamed) {
+                try {
+                    tempFile?.takeIf { it.exists() }?.delete()
+                } catch (_: Exception) {}
+            }
         }
         return null
     }
 
     override fun onDestroy() {
         inputManager?.unregisterInputDeviceListener(this)
-        bgExecutor.shutdownNow()
         super.onDestroy()
+        bgExecutor.shutdownNow()
     }
 
     private fun isStylusConnected(): Boolean {

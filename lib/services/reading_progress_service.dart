@@ -134,13 +134,14 @@ class ReadingProgressService {
   /// Records [zoom] level for [filePath].
   void saveLastZoom(String filePath, double zoom, {bool immediate = false}) {
     if (filePath.isEmpty || zoom <= 0.05 || zoom > 50.0) return;
-    final prev = _zoomByPath.remove(filePath);
+    final existing = _zoomByPath[filePath];
+    if (existing != null && (existing - zoom).abs() < 0.005) {
+      return;
+    }
+    _zoomByPath.remove(filePath);
     _zoomByPath[filePath] = zoom;
     while (_zoomByPath.length > _maxEntries) {
       _zoomByPath.remove(_zoomByPath.keys.first);
-    }
-    if (prev != null && (prev - zoom).abs() < 0.005) {
-      return;
     }
 
     _dirty = true;
@@ -183,9 +184,9 @@ class ReadingProgressService {
     }
   }
 
-  void _schedulePersist() {
+  void _schedulePersist({Duration delay = _saveDebounce}) {
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(_saveDebounce, () {
+    _debounceTimer = Timer(delay, () {
       flush().ignore();
     });
   }
@@ -209,6 +210,7 @@ class ReadingProgressService {
         await AtomicFileStore.writeString(file, payload);
       } catch (e) {
         _dirty = true;
+        _schedulePersist(delay: const Duration(seconds: 5));
         debugPrint('Error persisting reading progress: $e');
       }
     });

@@ -17,11 +17,17 @@ class FloatingToolbarPopups {
     final offset = renderBox?.localToGlobal(Offset.zero) ?? const Offset(100, 100);
     final size = renderBox?.size ?? const Size(48, 48);
     final screenSize = MediaQuery.sizeOf(hostContext);
+    final safePadding = MediaQuery.paddingOf(hostContext);
 
     final isLeftHalf = offset.dx < screenSize.width / 2;
     final left = isLeftHalf ? offset.dx + size.width + 10 : null;
     final right = !isLeftHalf ? (screenSize.width - offset.dx) + 10 : null;
-    final top = (offset.dy - 60).clamp(40.0, math.max(40.0, screenSize.height - 380.0)).toDouble();
+    final minTop = math.max(12.0, safePadding.top + 8.0);
+    final maxBottom = screenSize.height - math.max(12.0, safePadding.bottom + 8.0);
+    final availableHeight = math.max(120.0, maxBottom - minTop);
+    final maxTop = math.max(minTop, maxBottom - math.min(340.0, availableHeight));
+    final top = (offset.dy - 60).clamp(minTop, maxTop).toDouble();
+    final maxPopupHeight = math.max(120.0, maxBottom - top);
 
     showGeneralDialog(
       context: hostContext,
@@ -38,7 +44,13 @@ class FloatingToolbarPopups {
               top: top,
               child: Material(
                 color: Colors.transparent,
-                child: builder(dialogContext),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxPopupHeight),
+                  child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    child: builder(dialogContext),
+                  ),
+                ),
               ),
             ),
           ],

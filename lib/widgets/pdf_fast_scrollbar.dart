@@ -84,6 +84,7 @@ class PdfFastScrollbarState extends State<PdfFastScrollbar> {
   double _dragStartGlobalY = 0.0;
   double _dragStartThumbTravelY = 0.0;
   double? _lastObservedDocTop;
+  DateTime? _lastScrollActivity;
   Timer? _hideTimer;
 
   @override
@@ -128,13 +129,26 @@ class PdfFastScrollbarState extends State<PdfFastScrollbar> {
   }
 
   void _scheduleAutoHide() {
-    _hideTimer?.cancel();
-    _hideTimer = Timer(_autoHideDelay, () {
-      if (mounted && !_isDragging && _isVisible) {
-        setState(() {
-          _isVisible = false;
-        });
+    _lastScrollActivity = DateTime.now();
+    // Avoid cancelling and reallocating a Timer on every 60-120 Hz scroll frame;
+    // when the single active timer fires, reschedule only for the remaining idle window.
+    if (_hideTimer?.isActive == true) return;
+    _hideTimer = Timer(_autoHideDelay, _onAutoHideTimerFired);
+  }
+
+  void _onAutoHideTimerFired() {
+    _hideTimer = null;
+    if (!mounted || _isDragging || !_isVisible) return;
+    final lastActivity = _lastScrollActivity;
+    if (lastActivity != null) {
+      final remaining = _autoHideDelay - DateTime.now().difference(lastActivity);
+      if (remaining > Duration.zero) {
+        _hideTimer = Timer(remaining, _onAutoHideTimerFired);
+        return;
       }
+    }
+    setState(() {
+      _isVisible = false;
     });
   }
 
@@ -195,7 +209,7 @@ class PdfFastScrollbarState extends State<PdfFastScrollbar> {
         final showControls = _isVisible || _isDragging;
         final theme = Theme.of(context);
         final isDark = theme.brightness == Brightness.dark;
-        const activeAccent = Color(0xFF1E90FF);
+        final activeAccent = theme.colorScheme.primary;
 
         return Stack(
           clipBehavior: Clip.none,
@@ -214,10 +228,9 @@ class PdfFastScrollbarState extends State<PdfFastScrollbar> {
               ),
 
             // Edge-snapped simple scroll thumb displaying only the current page number
-            if (showControls)
-              AnimatedBuilder(
-                animation: widget.controller,
-                builder: (context, _) {
+            AnimatedBuilder(
+              animation: widget.controller,
+              builder: (context, _) {
                 if (!widget.controller.isReady) {
                   return const SizedBox.shrink();
                 }

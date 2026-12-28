@@ -270,10 +270,14 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
           if (mounted) widget.onDelete();
         });
       } else {
-        widget.textBox.text = text;
-        widget.textBox.fontSize = _fontSize;
-        widget.textBox.position = _position;
-        widget.textBox.width = _width;
+        final nextPos = _position;
+        final nextFontSize = _fontSize;
+        final nextWidth = _width;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            widget.onUpdate(text, nextPos, nextFontSize, nextWidth);
+          }
+        });
       }
     }
     if (!oldWidget.isEditing && widget.isEditing) {
@@ -348,13 +352,13 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
       );
     }
 
-    if (tc != null) {
+    if (widget.isEditing && tc != null) {
       return ValueListenableBuilder<Matrix4>(
         valueListenable: tc,
         builder: (_, _, _) => buildPill(_currentScale),
       );
     }
-    return buildPill(1.0);
+    return buildPill(_currentScale);
   }
 
   @override

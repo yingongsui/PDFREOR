@@ -129,15 +129,19 @@ class EditorSettings {
     final shapeIdx = (json['activeShape'] as num?)?.toInt();
     final fontIdx = (json['textBoxFont'] as num?)?.toInt();
     final persistenceIdx = (json['annotationPersistenceMode'] as num?)?.toInt();
+    final activeColorInt = (json['activeColor'] as num?)?.toInt();
+    final highlightColorInt = (json['highlightColor'] as num?)?.toInt();
+    final underlineColorInt = (json['underlineColor'] as num?)?.toInt();
+    final rawOperators = json['latexQuickOperators'];
     return EditorSettings(
-      activeColor: json['activeColor'] != null
-          ? Color(json['activeColor'] as int)
+      activeColor: activeColorInt != null
+          ? Color(activeColorInt)
           : const Color(0xFF212121),
-      highlightColor: json['highlightColor'] != null
-          ? Color(json['highlightColor'] as int)
+      highlightColor: highlightColorInt != null
+          ? Color(highlightColorInt)
           : const Color(0xFFFFEB3B),
-      underlineColor: json['underlineColor'] != null
-          ? Color(json['underlineColor'] as int)
+      underlineColor: underlineColorInt != null
+          ? Color(underlineColorInt)
           : const Color(0xFFF44336),
       activeStrokeWidth: (json['activeStrokeWidth'] as num?)?.toDouble() ?? 3.0,
       activeShape: shapeIdx != null &&
@@ -153,8 +157,8 @@ class EditorSettings {
               fontIdx < AppFontFamily.values.length
           ? AppFontFamily.values[fontIdx]
           : AppFontFamily.sansSerif,
-      latexQuickOperators: json['latexQuickOperators'] != null
-          ? List<String>.from(json['latexQuickOperators'] as List)
+      latexQuickOperators: rawOperators is List
+          ? rawOperators.map((e) => e.toString()).toList()
           : kDefaultLatexOperators,
       annotationPersistenceMode: persistenceIdx != null &&
               persistenceIdx >= 0 &&

@@ -154,7 +154,7 @@ extension _PdfTabContentBuild on PdfTabContentState {
                                   onePassRenderingScaleThreshold: 220 / 72,
                                 ),
                               ),
-                              maxImageBytesCachedOnMemory: 96 * 1024 * 1024,
+                              maxImageBytesCachedOnMemory: 64 * 1024 * 1024,
                               verticalCacheExtent: 1.2,
                               horizontalCacheExtent: 0.5,
                               panEnabled: _shouldAllowViewerPan,
@@ -393,6 +393,7 @@ extension _PdfTabContentBuild on PdfTabContentState {
                     ),
                   ),
                 PdfAnnotationPropertyBar(
+                  topOffset: _isSearchVisible ? 68.0 : null,
                   activeTextAnnotation: selectedTextAnnotation,
                   activeShape: selectedShape,
                   activeStroke: selectedStroke,

@@ -48,7 +48,7 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
         ((strippedStreams || removedAttachment || payload.embedEditableData) &&
             payload.baseBytes.length <= 25 * 1024 * 1024) ||
         (payload.baseBytes.length <= 25 * 1024 * 1024 &&
-            countPdfEofMarkers(payload.baseBytes) >= 3);
+            countPdfEofMarkers(payload.baseBytes, stopAfter: 3) >= 3);
     configurePdfSaveStructure(
       doc,
       disableIncrementalUpdate: disableIncrementalUpdate,
@@ -382,7 +382,7 @@ void _drawExportShapes({
       doc,
       origPageBounds,
       oldToNewPageIdx,
-      findOrigPageIndex(origPageBounds, shape.startY),
+      findShapeOrigPageIndex(origPageBounds, shape.startY, shape.endY),
     );
     if (target == null) continue;
     final (newIdx: _, :page, :bounds, :scaleX, :scaleY) = target;
@@ -625,7 +625,7 @@ Set<int> _collectAnnotatedTargetPages(
     }
   }
   for (final sh in payload.shapes) {
-    addOrig(findOrigPageIndex(origPageBounds, sh.startY));
+    addOrig(findShapeOrigPageIndex(origPageBounds, sh.startY, sh.endY));
   }
   for (final tb in payload.textBoxes) {
     addOrig(findOrigPageIndex(origPageBounds, tb.posY));

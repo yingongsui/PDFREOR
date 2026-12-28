@@ -309,6 +309,7 @@ extension _PdfTabContentActions on PdfTabContentState {
       final hasPageStructureChange = _deletedZeroIndexedPages.isNotEmpty || _addedPagesCount > 0;
       final viewportWidth = await _preparePdfExportViewportWidth();
       final baseBytes = _originalBaseBytes ?? await file.readAsBytes();
+      final saveMutationVersion = _drawingController.mutationVersion;
 
       final finalBytes = await PdfExportService.exportToFile(
         file: file,
@@ -329,10 +330,14 @@ extension _PdfTabContentActions on PdfTabContentState {
         PdfTabManager.instance.renameTab(file.path, PdfFileInfo.fromFile(file));
       } catch (_) {}
 
+      final hasNewEditsDuringSave =
+          _drawingController.mutationVersion != saveMutationVersion;
       _sessionEditableMode = targetEditableMode;
-      _drawingController.markSaved();
+      if (!hasNewEditsDuringSave) {
+        _drawingController.markSaved();
+      }
 
-      if (hasPageStructureChange) {
+      if (hasPageStructureChange && !hasNewEditsDuringSave) {
         final deletedBeforeCurrent = _deletedZeroIndexedPages
             .where((zeroIdx) => zeroIdx < (_currentPage - 1))
             .length;
@@ -372,22 +377,37 @@ extension _PdfTabContentActions on PdfTabContentState {
           _useInMemoryCleanBaseRef = false;
         }
 
-        _drawingController.clearAll();
-        if (mounted) {
-          await _reloadDocumentAfterSave();
+        if (_drawingController.mutationVersion == saveMutationVersion) {
+          _drawingController.clearAll();
+          if (mounted) {
+            await _reloadDocumentAfterSave();
+          }
         }
+      } else if (!hasPageStructureChange) {
+        // Keep the pre-bake clean base bytes in memory for this open session so
+        // subsequent saves never re-bake flattened annotations on top of disk bytes,
+        // while avoiding tearing down / flashing the PdfViewer.
+        _originalBaseBytes ??= baseBytes;
       }
 
       _notifyDirtyIfChanged();
 
       if (showFeedback) {
-        _showViewerSnackBar(
-          targetEditableMode
-              ? 'Saved as Advanced (Editable)!'
-              : 'Saved as Standard (Flattened)!',
-          backgroundColor: Colors.green,
-          icon: Icons.check_circle_rounded,
-        );
+        if (hasNewEditsDuringSave) {
+          _showViewerSnackBar(
+            'Saved prior changes; new edits remain unsaved',
+            backgroundColor: Colors.orange,
+            icon: Icons.info_outline_rounded,
+          );
+        } else {
+          _showViewerSnackBar(
+            targetEditableMode
+                ? 'Saved as Advanced (Editable)!'
+                : 'Saved as Standard (Flattened)!',
+            backgroundColor: Colors.green,
+            icon: Icons.check_circle_rounded,
+          );
+        }
       }
       return true;
     } catch (e) {

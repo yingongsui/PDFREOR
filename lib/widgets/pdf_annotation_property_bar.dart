@@ -28,6 +28,7 @@ class PdfAnnotationPropertyBar extends StatelessWidget {
   final ValueChanged<Color> onTextBoxColorChanged;
   final VoidCallback onDeleteTextBox;
   final VoidCallback onDoneTextBox;
+  final double? topOffset;
 
   const PdfAnnotationPropertyBar({
     super.key,
@@ -50,6 +51,7 @@ class PdfAnnotationPropertyBar extends StatelessWidget {
     required this.onTextBoxColorChanged,
     required this.onDeleteTextBox,
     required this.onDoneTextBox,
+    this.topOffset,
   });
 
   @override
@@ -123,8 +125,12 @@ class PdfAnnotationPropertyBar extends StatelessWidget {
           theme: theme,
           label: '${tb.fontSize.toInt()} pt',
           labelWidth: 40,
-          onDecrement: tb.fontSize > 8 ? () => onTextBoxFontSizeChanged(tb.fontSize - 2) : null,
-          onIncrement: tb.fontSize < 72 ? () => onTextBoxFontSizeChanged(tb.fontSize + 2) : null,
+          onDecrement: tb.fontSize > 8
+              ? () => onTextBoxFontSizeChanged(math.max(8.0, tb.fontSize - 2.0))
+              : null,
+          onIncrement: tb.fontSize < 72
+              ? () => onTextBoxFontSizeChanged(math.min(72.0, tb.fontSize + 2.0))
+              : null,
         ),
         palette: kEditorInkPalette,
         selectedColor: tb.color,
@@ -138,7 +144,7 @@ class PdfAnnotationPropertyBar extends StatelessWidget {
     return Positioned(
       left: 12,
       right: 12,
-      top: math.max(10.0, MediaQuery.paddingOf(context).top + 6.0),
+      top: topOffset ?? math.max(10.0, MediaQuery.paddingOf(context).top + 6.0),
       child: Center(
         child: TapRegion(
           groupId: kEditableElementRegionGroup,

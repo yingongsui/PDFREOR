@@ -27,7 +27,7 @@ class PdfListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dateFormat = _dateFormat;
-    const dodgerBlue = Color(0xFF1E90FF);
+    final primary = theme.colorScheme.primary;
 
     return Card(
       elevation: isOpen ? 2 : 0,
@@ -35,9 +35,9 @@ class PdfListTile extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: isSelected
-            ? BorderSide(color: theme.colorScheme.primary, width: 2.2)
+            ? BorderSide(color: primary, width: 2.2)
             : isOpen
-                ? const BorderSide(color: dodgerBlue, width: 2.2)
+                ? BorderSide(color: primary, width: 2.2)
                 : BorderSide(
                     color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
                   ),
@@ -59,7 +59,7 @@ class PdfListTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: isOpen
-                        ? dodgerBlue.withValues(alpha: 0.6)
+                        ? primary.withValues(alpha: 0.6)
                         : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
                   ),
                 ),

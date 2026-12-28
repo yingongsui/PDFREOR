@@ -209,6 +209,23 @@ class SavedLayerPictureCache {
   }
 }
 
+final Paint _selectionTaPaint = Paint()
+  ..color = const Color(0xFF1E90FF)
+  ..style = PaintingStyle.stroke;
+final Paint _selectionGlowPaint = Paint()
+  ..color = const Color(0xFF1E90FF).withValues(alpha: 0.38)
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round
+  ..style = PaintingStyle.stroke;
+final Paint _selectionBoxPaint = Paint()
+  ..color = const Color(0xFF1E90FF).withValues(alpha: 0.75)
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = 1.2;
+final Paint _shapePreviewPaint = Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round;
+
 final Paint _activeDotPaint = Paint()..style = PaintingStyle.fill;
 final Paint _activeStrokePaint = Paint()
   ..strokeCap = StrokeCap.round
@@ -277,33 +294,25 @@ class SavedAnnotationsPainter extends CustomPainter {
     // 2. Render selection highlights on top without invalidating Picture cache
     final selectedTa = controller.findTextAnnotationById(selectedTextAnnotationId);
     if (selectedTa != null) {
-      final selPaint = Paint()
-        ..color = const Color(0xFF1E88E5)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = selectedTa.type == TextAnnotationType.highlight ? 1.5 : 1.0;
+      _selectionTaPaint.strokeWidth =
+          selectedTa.type == TextAnnotationType.highlight ? 1.5 : 1.0;
       final pad = selectedTa.type == TextAnnotationType.highlight ? 1.5 : 2.0;
       for (final rect in selectedTa.rects) {
-        canvas.drawRect(rect.inflate(pad), selPaint);
+        canvas.drawRect(rect.inflate(pad), _selectionTaPaint);
       }
     }
 
     final selectedStroke = controller.findStrokeById(selectedStrokeId);
     if (selectedStroke != null) {
-      final glowPaint = Paint()
-        ..color = const Color(0xFF1E88E5).withValues(alpha: 0.38)
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke;
       for (final batch in selectedStroke.getPathBatches()) {
-        glowPaint.strokeWidth = batch.strokeWidth + 10.0;
-        canvas.drawPath(batch.path, glowPaint);
+        _selectionGlowPaint.strokeWidth = batch.strokeWidth + 10.0;
+        canvas.drawPath(batch.path, _selectionGlowPaint);
       }
       final bounds = selectedStroke.getBounds().inflate(6.0 + selectedStroke.strokeWidth * 0.5);
-      final boxPaint = Paint()
-        ..color = const Color(0xFF1E88E5).withValues(alpha: 0.75)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2;
-      canvas.drawRRect(RRect.fromRectAndRadius(bounds, const Radius.circular(8)), boxPaint);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(bounds, const Radius.circular(8)),
+        _selectionBoxPaint,
+      );
     }
 
     if (tc != null) {
@@ -386,14 +395,11 @@ class ActiveAnnotationPainter extends CustomPainter {
     Color color,
     double strokeWidth,
   ) {
-    final paint = Paint()
+    _shapePreviewPaint
       ..color = color
-      ..strokeWidth = strokeWidth
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeWidth = strokeWidth;
 
-    paintShapeOnCanvas(canvas, type, start, end, paint);
+    paintShapeOnCanvas(canvas, type, start, end, _shapePreviewPaint);
   }
 
   @override

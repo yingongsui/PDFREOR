@@ -248,6 +248,7 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
         selectedShapeId: _selectedShapeId,
         selectedStrokeId: _selectedStrokeId,
         selectedImageId: _selectedImageId,
+        scale: canvasScaleFromController(widget.transformationController),
       )) {
         return;
       }
@@ -520,9 +521,12 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
               );
             },
           ),
-        // Top banner for one-shot shape drawing
-        if (widget.oneShotShape != null)
-          Positioned(
+      ],
+    );
+
+    final Widget oneShotBanner = widget.oneShotShape == null
+        ? const SizedBox.shrink()
+        : Positioned(
             top: 12,
             left: 16,
             right: 16,
@@ -556,11 +560,15 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
                       ),
                       const SizedBox(width: 8),
                       GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: widget.onCancelOneShotShape,
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: Theme.of(context).colorScheme.onPrimaryContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.onPrimaryContainer,
+                          ),
                         ),
                       ),
                     ],
@@ -568,9 +576,7 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
                 ),
               ),
             ),
-          ),
-      ],
-    );
+          );
 
     if ((widget.activeTool == EditorTool.textBox || widget.activeTool == EditorTool.latexBox) &&
         widget.oneShotShape == null) {
@@ -596,7 +602,7 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
       );
     }
 
-    return Listener(
+    final Widget canvasDetector = Listener(
       behavior: HitTestBehavior.translucent,
       onPointerHover: _checkPointer,
       onPointerDown: _handlePointerDown,
@@ -656,6 +662,20 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
         },
         child: content,
       ),
+    );
+
+    if (widget.oneShotShape == null) {
+      return canvasDetector;
+    }
+
+    // Place the one-shot shape banner outside RawGestureDetector so its close button
+    // wins the gesture arena cleanly without starting a shape underneath.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        canvasDetector,
+        oneShotBanner,
+      ],
     );
   }
 

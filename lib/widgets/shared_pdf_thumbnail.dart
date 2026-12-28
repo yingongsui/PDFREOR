@@ -100,7 +100,8 @@ class _SharedPdfThumbnailState extends State<SharedPdfThumbnail> {
       if (mounted &&
           widget.filePath == requestedPath &&
           widget.lastModifiedMillis == requestedModified &&
-          widget.pageNumber == requestedPage) {
+          widget.pageNumber == requestedPage &&
+          widget.targetWidth == requestedWidth) {
         setState(() {
           _bytes = bytes;
           _isLoading = false;
@@ -111,7 +112,8 @@ class _SharedPdfThumbnailState extends State<SharedPdfThumbnail> {
       if (mounted &&
           widget.filePath == requestedPath &&
           widget.lastModifiedMillis == requestedModified &&
-          widget.pageNumber == requestedPage) {
+          widget.pageNumber == requestedPage &&
+          widget.targetWidth == requestedWidth) {
         setState(() {
           _isLoading = false;
           _hasError = true;
@@ -160,22 +162,21 @@ class PdfOpenedBadge extends StatelessWidget {
     this.withShadow = false,
   });
 
-  static const Color _dodgerBlue = Color(0xFF1E90FF);
-
   @override
   Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 5 : 6,
         vertical: compact ? 1.5 : 2,
       ),
       decoration: BoxDecoration(
-        color: _dodgerBlue,
+        color: primary,
         borderRadius: BorderRadius.circular(4),
         boxShadow: withShadow
             ? [
                 BoxShadow(
-                  color: _dodgerBlue.withValues(alpha: 0.4),
+                  color: primary.withValues(alpha: 0.4),
                   blurRadius: 4,
                   offset: const Offset(0, 1),
                 ),

@@ -227,7 +227,7 @@ class _PageManagerGridTile extends StatelessWidget {
                 filePath: file!.path,
                 lastModifiedMillis: file!.lastModified.millisecondsSinceEpoch,
                 pageNumber: pageNum,
-                targetWidth: 200.0,
+                targetWidth: 300.0,
                 cacheWidth: 260,
                 spinnerSize: 16,
                 fallbackBuilder: (_) => Center(child: _buildPlaceholder(theme)),

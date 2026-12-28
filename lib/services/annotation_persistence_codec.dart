@@ -389,7 +389,7 @@ class PersistedAnnotationsBundle {
         final val = entry.value;
         if (k is String && val is String && val.isNotEmpty) {
           try {
-            imagePool[k] = Uint8List.fromList(base64Decode(val));
+            imagePool[k] = base64Decode(val);
           } catch (_) {}
         }
       }
@@ -611,7 +611,7 @@ class AnnotationPersistenceCodec {
     final persistedShapes = <PersistedShapeDto>[];
     for (int i = 0; i < payload.shapes.length; i++) {
       final sh = payload.shapes[i];
-      final origIdx = findOrigPageIndex(origPageBounds, (sh.startY + sh.endY) * 0.5);
+      final origIdx = findShapeOrigPageIndex(origPageBounds, sh.startY, sh.endY);
       mapPage(origIdx, (newIdx, b, sx, sy) {
         persistedShapes.add(PersistedShapeDto(
           id: sh.id ?? 'sh_$i',
