@@ -212,11 +212,11 @@ void showPdfFileDetailsDialog(BuildContext context, PdfFileInfo file) {
   showDialog(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.info_outline, color: Colors.blue),
-          SizedBox(width: 8),
-          Text('File Details'),
+          Icon(Icons.info_outline, color: Theme.of(dialogContext).colorScheme.primary),
+          const SizedBox(width: 8),
+          const Text('File Details'),
         ],
       ),
       content: SingleChildScrollView(

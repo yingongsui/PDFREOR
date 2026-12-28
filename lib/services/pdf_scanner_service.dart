@@ -64,6 +64,37 @@ class PdfScannerService {
     return true;
   }
 
+  static String normalizeFolderPath(String folderPath) {
+    var trimmed = folderPath.trim();
+    if (trimmed.isEmpty) return '';
+    while (trimmed.length > 1 &&
+        (trimmed.endsWith('/') || trimmed.endsWith(r'\'))) {
+      if (RegExp(r'^[A-Za-z]:[\\/]$').hasMatch(trimmed)) {
+        break;
+      }
+      trimmed = trimmed.substring(0, trimmed.length - 1);
+    }
+    return trimmed;
+  }
+
+  static bool isFolderOrSubfolderHidden(
+    String folderPath,
+    Iterable<String> hiddenFolders,
+  ) {
+    final target = normalizeFolderPath(folderPath);
+    if (target.isEmpty) return false;
+    for (final rawHidden in hiddenFolders) {
+      final hidden = normalizeFolderPath(rawHidden);
+      if (hidden.isEmpty) continue;
+      if (target == hidden ||
+          target.startsWith('$hidden/') ||
+          target.startsWith('$hidden\\')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<File> _getLibraryFile() {
     return AppDataDirectory.resolveFile(_libraryFileName);
   }
@@ -88,7 +119,10 @@ class PdfScannerService {
           _collapsedFolders = (map['collapsedFolders'] as List).map((e) => e.toString()).toSet();
         }
         if (map['hiddenFolders'] is List) {
-          _hiddenFolders = (map['hiddenFolders'] as List).map((e) => e.toString()).toSet();
+          _hiddenFolders = (map['hiddenFolders'] as List)
+              .map((e) => normalizeFolderPath(e.toString()))
+              .where((p) => p.isNotEmpty)
+              .toSet();
         }
         if (map['folderSort'] is String) {
           _folderSort = map['folderSort'] as String;
@@ -183,13 +217,37 @@ class PdfScannerService {
     return Set.from(_hiddenFolders);
   }
 
-  Future<void> setFolderHidden(String folderPath, bool isHidden) async {
+  Future<bool> addHiddenFolder(String folderPath) async {
     await _ensureLibraryLoaded();
-    final changed = isHidden
-        ? _hiddenFolders.add(folderPath)
-        : _hiddenFolders.remove(folderPath);
-    if (changed) {
+    final normalized = normalizeFolderPath(folderPath);
+    if (normalized.isEmpty ||
+        normalized == '/' ||
+        normalized == 'Root Directory' ||
+        RegExp(r'^[A-Za-z]:[\\/]?$').hasMatch(normalized)) {
+      return false;
+    }
+    if (_hiddenFolders.add(normalized)) {
       await _saveLibrary();
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> removeHiddenFolder(String folderPath) async {
+    await _ensureLibraryLoaded();
+    final normalized = normalizeFolderPath(folderPath);
+    if (_hiddenFolders.remove(normalized) || _hiddenFolders.remove(folderPath)) {
+      await _saveLibrary();
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> setFolderHidden(String folderPath, bool isHidden) async {
+    if (isHidden) {
+      await addHiddenFolder(folderPath);
+    } else {
+      await removeHiddenFolder(folderPath);
     }
   }
 

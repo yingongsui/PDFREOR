@@ -101,7 +101,7 @@ class CanvasDragHandle extends StatelessWidget {
             color: Colors.white,
             shape: BoxShape.circle,
             border: Border.all(
-              color: const Color(0xFF1976D2),
+              color: const Color(0xFF1E90FF),
               width: math.max(1.5, borderWidth),
             ),
             boxShadow: const [

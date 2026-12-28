@@ -10,22 +10,22 @@ extension _HomeScreenAppBar on _HomeScreenState {
                   onPressed: _exitSelectionMode,
                 ),
                 title: Container(
-                  width: 28,  // Square badge size
+                  width: 28,
                   height: 28,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: Colors.blue.withValues(alpha: 0.1), // Background color
+                    color: theme.colorScheme.primary.withValues(alpha: 0.12),
                     border: Border.all(
-                      color: Colors.blue, // Border color
-                      width: 1.5,         // Border width
+                      color: theme.colorScheme.primary,
+                      width: 1.5,
                     ),
-                    borderRadius: BorderRadius.circular(6), // Border radius
+                    borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     '${_selectedFilePaths.length}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: Colors.blue, // Text color
+                      color: theme.colorScheme.primary,
                       fontSize: 14,
                     ),
                   ),

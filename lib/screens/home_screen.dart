@@ -17,6 +17,7 @@ import 'home/home_dialogs.dart';
 import 'home/home_models.dart';
 import 'home/home_sort_sheet.dart';
 import 'pdf_viewer_screen.dart';
+import 'settings/settings_widgets.dart';
 import 'settings_screen.dart';
 
 part 'home/home_screen_actions.dart';

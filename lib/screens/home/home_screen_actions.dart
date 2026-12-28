@@ -122,7 +122,12 @@ extension _HomeScreenActions on _HomeScreenState {
     final query = _searchController.text.trim().toLowerCase();
     final visibleFiles = _hiddenFolders.isEmpty
         ? _allFiles
-        : _allFiles.where((f) => !_hiddenFolders.contains(_folderKeyForFile(f)));
+        : _allFiles.where(
+            (f) => !PdfScannerService.isFolderOrSubfolderHidden(
+              _folderKeyForFile(f),
+              _hiddenFolders,
+            ),
+          );
     List<PdfFileInfo> list;
 
     if (query.isNotEmpty) {

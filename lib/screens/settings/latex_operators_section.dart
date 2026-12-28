@@ -36,6 +36,7 @@ class LatexOperatorsCard extends StatelessWidget {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
       backgroundColor: theme.colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -63,9 +64,11 @@ class LatexOperatorsCard extends StatelessWidget {
                             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                           ),
                           const Spacer(),
-                          FilledButton.tonal(
+                          SettingsActionButton(
                             onPressed: () => Navigator.of(ctx).pop(),
-                            child: const Text('Done'),
+                            icon: Icons.check_rounded,
+                            label: 'Done',
+                            variant: SettingsActionVariant.primary,
                           ),
                         ],
                       ),
@@ -283,39 +286,46 @@ class LatexOperatorsCard extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => _showAddOperatorDialog(context),
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Add Operator'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _showReorderOperatorsSheet(context),
-                  icon: const Icon(Icons.swap_vert_rounded, size: 16),
-                  label: const Text('Reorder List'),
-                ),
-                TextButton.icon(
-                  onPressed: () async {
-                    await onSettingsUpdated(
-                      editorSettings.copyWith(latexQuickOperators: kDefaultLatexOperators),
-                    );
-                    if (context.mounted) {
-                      AppToast.show(
-                        context,
-                        'Operators reset to default',
-                        icon: Icons.restore_rounded,
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SettingsActionButton(
+                    onPressed: () async {
+                      await onSettingsUpdated(
+                        editorSettings.copyWith(latexQuickOperators: kDefaultLatexOperators),
                       );
-                    }
-                  },
-                  icon: const Icon(Icons.restore_rounded, size: 16),
-                  label: const Text('Reset Defaults'),
-                ),
-              ],
+                      if (context.mounted) {
+                        AppToast.show(
+                          context,
+                          'Operators reset to default',
+                          icon: Icons.restore_rounded,
+                        );
+                      }
+                    },
+                    icon: Icons.restore_rounded,
+                    label: 'Reset Defaults',
+                    variant: SettingsActionVariant.danger,
+                  ),
+                  SettingsActionButton(
+                    onPressed: () => _showReorderOperatorsSheet(context),
+                    icon: Icons.swap_vert_rounded,
+                    label: 'Reorder List',
+                    variant: SettingsActionVariant.neutral,
+                  ),
+                  SettingsActionButton(
+                    onPressed: () => _showAddOperatorDialog(context),
+                    icon: Icons.add_rounded,
+                    label: 'Add Operator',
+                    variant: SettingsActionVariant.primary,
+                  ),
+                ],
+              ),
             ),
           ],
       ),
@@ -343,11 +353,11 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.functions_rounded, color: Colors.blue),
-          SizedBox(width: 8),
-          Text('Add Math Operator'),
+          Icon(Icons.functions_rounded, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          const Text('Add Math Operator'),
         ],
       ),
       content: Column(
@@ -382,7 +392,7 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
                 constraints: const BoxConstraints(minHeight: 38),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.04),
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.42),
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: theme.colorScheme.outlineVariant),
                 ),

@@ -334,26 +334,43 @@ extension _HomeScreenViews on _HomeScreenState {
                 ),
                 const SizedBox(height: 24),
                 Wrap(
-                  spacing: 12,
+                  spacing: 10,
                   runSpacing: 8,
                   alignment: WrapAlignment.center,
                   children: [
-                    if (hasAllHidden)
-                      FilledButton.icon(
-                        onPressed: _showHiddenFoldersDialog,
-                        icon: const Icon(Icons.visibility_outlined),
-                        label: const Text('Manage Hidden Folders'),
-                      )
-                    else ...[
-                      FilledButton.icon(
-                        onPressed: _importFiles,
-                        icon: const Icon(Icons.file_open_rounded),
-                        label: const Text('Pick Files'),
+                    if (hasAllHidden) ...[
+                      SettingsActionButton(
+                        onPressed: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const SettingsScreen(),
+                            ),
+                          );
+                          await _reloadHiddenFolders();
+                        },
+                        icon: Icons.settings_rounded,
+                        label: 'Manage in Settings',
+                        variant: SettingsActionVariant.neutral,
                       ),
-                      OutlinedButton.icon(
+                      SettingsActionButton(
+                        onPressed: _showHiddenFoldersDialog,
+                        icon: Icons.visibility_outlined,
+                        label: 'Show Hidden Folders',
+                        variant: SettingsActionVariant.primary,
+                      ),
+                    ] else ...[
+                      SettingsActionButton(
+                        onPressed: _importFiles,
+                        icon: Icons.file_open_rounded,
+                        label: 'Pick Files',
+                        variant: SettingsActionVariant.primary,
+                      ),
+                      SettingsActionButton(
                         onPressed: _pickAndScanDirectory,
-                        icon: const Icon(Icons.folder_open_rounded),
-                        label: const Text('Pick Folder'),
+                        icon: Icons.folder_open_rounded,
+                        label: 'Pick Folder',
+                        variant: SettingsActionVariant.neutral,
                       ),
                     ],
                   ],

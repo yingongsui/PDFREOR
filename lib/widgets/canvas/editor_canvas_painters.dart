@@ -267,7 +267,7 @@ class SavedAnnotationsPainter extends CustomPainter {
     final selectedTa = controller.findTextAnnotationById(selectedTextAnnotationId);
     if (selectedTa != null) {
       final selPaint = Paint()
-        ..color = const Color(0xFF1E88E5)
+        ..color = const Color(0xFF1E90FF)
         ..style = PaintingStyle.stroke
         ..strokeWidth = selectedTa.type == TextAnnotationType.highlight ? 1.5 : 1.0;
       final pad = selectedTa.type == TextAnnotationType.highlight ? 1.5 : 2.0;
@@ -279,7 +279,7 @@ class SavedAnnotationsPainter extends CustomPainter {
     final selectedStroke = controller.findStrokeById(selectedStrokeId);
     if (selectedStroke != null) {
       final glowPaint = Paint()
-        ..color = const Color(0xFF1E88E5).withValues(alpha: 0.38)
+        ..color = const Color(0xFF1E90FF).withValues(alpha: 0.38)
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..style = PaintingStyle.stroke;
@@ -289,7 +289,7 @@ class SavedAnnotationsPainter extends CustomPainter {
       }
       final bounds = selectedStroke.getBounds().inflate(6.0 + selectedStroke.strokeWidth * 0.5);
       final boxPaint = Paint()
-        ..color = const Color(0xFF1E88E5).withValues(alpha: 0.75)
+        ..color = const Color(0xFF1E90FF).withValues(alpha: 0.75)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2;
       canvas.drawRRect(RRect.fromRectAndRadius(bounds, const Radius.circular(8)), boxPaint);
