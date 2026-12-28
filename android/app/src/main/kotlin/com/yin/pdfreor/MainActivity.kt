@@ -18,8 +18,11 @@ import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -31,6 +34,19 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
+    companion object {
+        private const val CACHED_ENGINE_ID = "pdfreor_main_engine"
+        private const val EXTRA_PDF_INTENT_HANDLED = "com.yin.pdfreor.EXTRA_PDF_INTENT_HANDLED"
+
+        // Process-scoped intent state so warm re-attachments to the cached
+        // FlutterEngine route external PDFs immediately via onOpenExternalPdf.
+        @Volatile
+        private var pendingPdfPath: String? = null
+
+        @Volatile
+        private var initialPdfConsumed = false
+    }
+
     private val STYLUS_CHANNEL = "com.yin.pdfreor/stylus"
     private val INTENT_CHANNEL = "com.yin.pdfreor/intent"
     private val MAX_CLIPBOARD_IMAGE_BYTES = 24 * 1024 * 1024
@@ -40,13 +56,31 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
     private var intentChannel: MethodChannel? = null
     private var inputManager: InputManager? = null
     private var stylusNotified = false
-    @Volatile
-    private var pendingPdfPath: String? = null
-    @Volatile
-    private var initialPdfConsumed = false
     private val bgExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
+    override fun getCachedEngineId(): String = CACHED_ENGINE_ID
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
+
+    private fun ensureCachedFlutterEngine() {
+        val cache = FlutterEngineCache.getInstance()
+        if (cache.get(CACHED_ENGINE_ID) != null) return
+
+        // Keep a single FlutterEngine per OS process so PDFium's process-global
+        // FPDF_SYSFONTINFO isolate-local callbacks never collide across engines.
+        val loader = FlutterInjector.instance().flutterLoader()
+        loader.startInitialization(applicationContext)
+        loader.ensureInitializationComplete(applicationContext, null)
+
+        val engine = FlutterEngine(applicationContext)
+        engine.dartExecutor.executeDartEntrypoint(
+            DartExecutor.DartEntrypoint.createDefault()
+        )
+        cache.put(CACHED_ENGINE_ID, engine)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        ensureCachedFlutterEngine()
         super.onCreate(savedInstanceState)
         requestHighRefreshRate()
         handleIncomingIntent(intent, notifyLive = false)
@@ -146,6 +180,15 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                     result.success(path)
                 }
                 else -> result.notImplemented()
+            }
+        }
+
+        // Flush any external PDF queued while no Activity was attached to the cached engine
+        if (initialPdfConsumed) {
+            val queued = pendingPdfPath
+            if (queued != null) {
+                pendingPdfPath = null
+                iChannel.invokeMethod("onOpenExternalPdf", queued)
             }
         }
 
@@ -403,13 +446,16 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
     private fun handleIncomingIntent(incoming: Intent?, notifyLive: Boolean) {
         if (incoming == null) return
         if (incoming.action != Intent.ACTION_VIEW) return
+        if (incoming.getBooleanExtra(EXTRA_PDF_INTENT_HANDLED, false)) return
         val uri = incoming.data ?: return
+        incoming.putExtra(EXTRA_PDF_INTENT_HANDLED, true)
 
         bgExecutor.execute {
             val resolvedPath = resolvePdfUriToPath(uri) ?: return@execute
             runOnUiThread {
-                if ((notifyLive || initialPdfConsumed) && intentChannel != null) {
-                    intentChannel?.invokeMethod("onOpenExternalPdf", resolvedPath)
+                val activeChannel = intentChannel
+                if ((notifyLive || initialPdfConsumed) && activeChannel != null) {
+                    activeChannel.invokeMethod("onOpenExternalPdf", resolvedPath)
                 } else {
                     pendingPdfPath = resolvedPath
                 }

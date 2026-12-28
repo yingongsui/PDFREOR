@@ -239,7 +239,7 @@ extension _PdfTabContentActions on PdfTabContentState {
       color: _activeColor,
       fontSize: isLatex ? math.max(18.0, _activeFontSize) : _activeFontSize,
       pageNumber: _currentPage,
-      width: isLatex ? 180.0 : 220.0,
+      width: isLatex ? 260.0 : 220.0,
       isLatex: isLatex,
     );
     _drawingController.addTextBox(newBox);

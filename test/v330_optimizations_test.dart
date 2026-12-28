@@ -359,5 +359,73 @@ void main() {
         }
       }
     });
+
+    test('DrawingController clears hasUnsavedChanges when edits are undone back to saved/restored baseline', () {
+      final controller = DrawingController();
+      addTearDown(controller.dispose);
+
+      // 1. Simulate opening an Advanced PDF with 1 existing saved stroke
+      final initialStroke = DrawingStroke(
+        id: 'st_saved',
+        points: const [
+          StrokePoint(offset: Offset(20, 20)),
+          StrokePoint(offset: Offset(80, 60)),
+        ],
+        color: Colors.black,
+        strokeWidth: 3.0,
+        pageNumber: 1,
+      );
+      controller.restorePersistedAnnotations(
+        strokes: [initialStroke],
+        shapes: const [],
+        textBoxes: const [],
+        images: const [],
+        textAnnotations: const [],
+      );
+      expect(controller.hasUnsavedChanges, isFalse);
+
+      // Draw a new stroke, then undo it -> must return to clean!
+      controller.startStroke(const Offset(100, 100), 1.0);
+      controller.addStrokePoint(const Offset(160, 140), 1.0);
+      controller.endStroke(Colors.red, 2.0, 1);
+      expect(controller.hasUnsavedChanges, isTrue);
+
+      controller.undo();
+      expect(controller.hasUnsavedChanges, isFalse);
+
+      // Redo -> dirty again; markSaved() -> clean at new baseline!
+      controller.redo();
+      expect(controller.hasUnsavedChanges, isTrue);
+      controller.markSaved();
+      expect(controller.hasUnsavedChanges, isFalse);
+
+      // Erase a saved stroke -> dirty; undo erase -> clean again!
+      expect(controller.eraseAt(const Offset(20, 20), 1), isTrue);
+      expect(controller.hasUnsavedChanges, isTrue);
+      controller.undo();
+      expect(controller.hasUnsavedChanges, isFalse);
+
+      // Create text box, type inside it, then undo creation -> clean again!
+      final tb = DrawnTextBox(
+        id: 'tb_temp',
+        text: '',
+        position: const Offset(40, 40),
+        color: Colors.blue,
+        pageNumber: 1,
+      );
+      controller.addTextBox(tb);
+      tb.text = 'Temporary note';
+      controller.updateTextBox(tb);
+      expect(controller.hasUnsavedChanges, isTrue);
+
+      controller.undo();
+      expect(controller.textBoxes, isEmpty);
+      expect(controller.hasUnsavedChanges, isFalse);
+
+      // In-place color modification on saved stroke marks dirty (no silent data loss)
+      initialStroke.color = Colors.green;
+      controller.updateStroke(initialStroke);
+      expect(controller.hasUnsavedChanges, isTrue);
+    });
   });
 }

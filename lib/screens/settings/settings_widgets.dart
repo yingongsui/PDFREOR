@@ -92,6 +92,105 @@ class SettingsIconBadge extends StatelessWidget {
   }
 }
 
+enum SettingsActionVariant { primary, secondary, subtle, danger }
+
+class SettingsActionButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final IconData icon;
+  final String label;
+  final SettingsActionVariant variant;
+
+  const SettingsActionButton({
+    super.key,
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+    this.variant = SettingsActionVariant.secondary,
+  });
+
+  static const _buttonPadding = EdgeInsets.symmetric(horizontal: 14, vertical: 10);
+  static const _buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(12)),
+  );
+  static const _textStyle = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.1,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final iconWidget = Icon(icon, size: 16);
+    final labelWidget = Text(label);
+
+    switch (variant) {
+      case SettingsActionVariant.primary:
+        return FilledButton.tonalIcon(
+          onPressed: onPressed,
+          icon: iconWidget,
+          label: labelWidget,
+          style: FilledButton.styleFrom(
+            elevation: 0,
+            minimumSize: const Size(0, 40),
+            padding: _buttonPadding,
+            textStyle: _textStyle,
+            backgroundColor: colorScheme.primary.withValues(alpha: 0.12),
+            foregroundColor: colorScheme.primary,
+            shape: _buttonShape.copyWith(
+              side: BorderSide(
+                color: colorScheme.primary.withValues(alpha: 0.28),
+              ),
+            ),
+          ),
+        );
+      case SettingsActionVariant.secondary:
+        return OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: iconWidget,
+          label: labelWidget,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            padding: _buttonPadding,
+            textStyle: _textStyle,
+            backgroundColor: colorScheme.surfaceContainerLow,
+            foregroundColor: colorScheme.onSurface,
+            side: BorderSide(
+              color: colorScheme.outlineVariant.withValues(alpha: 0.8),
+            ),
+            shape: _buttonShape,
+          ),
+        );
+      case SettingsActionVariant.subtle:
+        return TextButton.icon(
+          onPressed: onPressed,
+          icon: iconWidget,
+          label: labelWidget,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            padding: _buttonPadding,
+            textStyle: _textStyle,
+            foregroundColor: colorScheme.onSurfaceVariant,
+            shape: _buttonShape,
+          ),
+        );
+      case SettingsActionVariant.danger:
+        return TextButton.icon(
+          onPressed: onPressed,
+          icon: iconWidget,
+          label: labelWidget,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            padding: _buttonPadding,
+            textStyle: _textStyle,
+            foregroundColor: colorScheme.error,
+            shape: _buttonShape,
+          ),
+        );
+    }
+  }
+}
+
 class SettingsFeatureRow extends StatelessWidget {
   final IconData icon;
   final String text;
@@ -104,11 +203,12 @@ class SettingsFeatureRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: Colors.blue.shade700),
+          Icon(icon, size: 16, color: colorScheme.primary),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

@@ -23,44 +23,64 @@ class _LatexQuickOperatorsStrip extends StatelessWidget {
           final ops = settings.latexQuickOperators;
           if (ops.isEmpty) return const SizedBox.shrink();
           return Container(
-            height: 58,
+            height: 52,
             margin: const EdgeInsets.only(bottom: 4),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              itemCount: ops.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 5),
-              itemBuilder: (context, idx) {
-                final op = ops[idx];
-                return InkWell(
-                  borderRadius: BorderRadius.circular(5),
-                  onTap: () => onInsert(op),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.08),
+            child: ShaderMask(
+              shaderCallback: (rect) => const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  Colors.transparent,
+                  Colors.white,
+                  Colors.white,
+                  Colors.transparent,
+                ],
+                stops: [0.0, 0.03, 0.94, 1.0],
+              ).createShader(rect),
+              blendMode: BlendMode.dstIn,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                itemCount: ops.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 5),
+                itemBuilder: (context, idx) {
+                  final op = ops[idx];
+                  return Tooltip(
+                    message: op,
+                    waitDuration: const Duration(milliseconds: 450),
+                    child: InkWell(
+                      canRequestFocus: false,
                       borderRadius: BorderRadius.circular(5),
-                      border: Border.all(
-                        color: accentColor.withValues(alpha: 0.22),
-                        width: 1,
+                      onTap: () => onInsert(op),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accentColor.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(
+                            color: accentColor.withValues(alpha: 0.22),
+                            width: 1,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Math.tex(
+                          op,
+                          textStyle: TextStyle(fontSize: 13, color: accentColor),
+                          mathStyle: MathStyle.display,
+                          onErrorFallback: (_) => Text(
+                            op,
+                            style: TextStyle(fontSize: 11, color: accentColor),
+                          ),
+                        ),
                       ),
                     ),
-                    alignment: Alignment.center,
-                    child: Math.tex(
-                      op,
-                      textStyle: TextStyle(fontSize: 13, color: accentColor),
-                      mathStyle: MathStyle.display,
-                      onErrorFallback: (_) => Text(
-                        op,
-                        style: TextStyle(fontSize: 11, color: accentColor),
-                      ),
-                    ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           );
         },
@@ -136,21 +156,68 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
     _focusNode = FocusNode();
   }
 
+  /// Inserts [op] at the current selection with smart brace/placeholder
+  /// cursor positioning and selection wrapping for templates like `\frac{a}{b}`.
   void _insertOperator(String op) {
     final text = _textController.text;
     final selection = _textController.selection;
     final int start = selection.isValid ? selection.start : text.length;
     final int end = selection.isValid ? selection.end : text.length;
+    final selected = text.substring(start, end);
 
-    final newText = text.replaceRange(start, end, op);
-    final newCursorPos = start + op.length;
+    String inserted = op;
+    TextSelection nextSelection;
 
+    final firstOpen = op.indexOf('{');
+    final firstClose = firstOpen != -1 ? op.indexOf('}', firstOpen + 1) : -1;
+
+    if (selected.isNotEmpty && firstOpen != -1 && firstClose != -1) {
+      inserted =
+          '${op.substring(0, firstOpen + 1)}$selected${op.substring(firstClose)}';
+      final afterFirstClose = firstOpen + 1 + selected.length + 1;
+      final secondOpen = inserted.indexOf('{', afterFirstClose);
+      final secondClose =
+          secondOpen != -1 ? inserted.indexOf('}', secondOpen + 1) : -1;
+      if (secondOpen != -1 && secondClose > secondOpen + 1) {
+        nextSelection = TextSelection(
+          baseOffset: start + secondOpen + 1,
+          extentOffset: start + secondClose,
+        );
+      } else {
+        nextSelection = TextSelection.collapsed(
+          offset: start + inserted.length,
+        );
+      }
+    } else if (firstOpen != -1 && firstClose != -1) {
+      if (firstClose == firstOpen + 1) {
+        nextSelection = TextSelection.collapsed(offset: start + firstOpen + 1);
+      } else {
+        nextSelection = TextSelection(
+          baseOffset: start + firstOpen + 1,
+          extentOffset: start + firstClose,
+        );
+      }
+    } else {
+      nextSelection = TextSelection.collapsed(offset: start + inserted.length);
+    }
+
+    final newText = text.replaceRange(start, end, inserted);
     _textController.value = TextEditingValue(
       text: newText,
-      selection: TextSelection.collapsed(offset: newCursorPos),
+      selection: nextSelection,
     );
+    if (!_focusNode.hasFocus) {
+      _focusNode.requestFocus();
+    }
 
     widget.onUpdate(newText, _position, _fontSize, _width);
+  }
+
+  void _deleteFromToolbar() {
+    if (_isDeleting) return;
+    _isDeleting = true;
+    _focusNode.unfocus();
+    widget.onDelete();
   }
 
   void _startLayoutDrag() {
@@ -293,28 +360,39 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
   @override
   Widget build(BuildContext context) {
     if (widget.isEditing) {
+      final isLightInk = widget.textBox.color.computeLuminance() > 0.65;
+      final cardBg = isLightInk
+          ? const Color(0xFF1F2329).withValues(alpha: 0.96)
+          : Colors.white.withValues(alpha: 0.96);
+      final previewBg = isLightInk
+          ? Colors.white.withValues(alpha: 0.06)
+          : Colors.black.withValues(alpha: 0.04);
+      final hintColor = isLightInk ? Colors.white54 : Colors.black38;
+      final mutedColor = isLightInk ? Colors.white60 : Colors.black45;
+      final editingWidth = widget.textBox.isLatex
+          ? math.max(_width, 300.0)
+          : _width;
+
       final textInput = Container(
-        width: _width,
+        width: editingWidth,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.96),
+          color: cardBg,
           border: Border.all(color: widget.textBox.color, width: 2.0),
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           boxShadow: const [
             BoxShadow(
               color: Colors.black26,
-              blurRadius: 4,
+              blurRadius: 6,
               offset: Offset(0, 2),
             ),
           ],
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+            Row(
               children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -332,7 +410,7 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                   onPanCancel: _commitLayoutDrag,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
+                      horizontal: 5,
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
@@ -344,10 +422,10 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                       children: [
                         Icon(
                           Icons.drag_indicator_rounded,
-                          size: 14,
+                          size: 13,
                           color: widget.textBox.color,
                         ),
-                        const SizedBox(width: 3),
+                        const SizedBox(width: 2),
                         Text(
                           'Drag',
                           style: TextStyle(
@@ -361,10 +439,10 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                   ),
                 ),
                 if (widget.textBox.isLatex) ...[
-                  const SizedBox(height: 3),
+                  const SizedBox(width: 5),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
+                      horizontal: 5,
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
@@ -379,7 +457,7 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                           size: 12,
                           color: widget.textBox.color,
                         ),
-                        const SizedBox(width: 3),
+                        const SizedBox(width: 2),
                         Text(
                           'LaTeX',
                           style: TextStyle(
@@ -392,6 +470,44 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                     ),
                   ),
                 ],
+                const Spacer(),
+                Tooltip(
+                  message: 'Delete',
+                  child: InkWell(
+                    canRequestFocus: false,
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: _deleteFromToolbar,
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: Icon(
+                        Icons.delete_outline_rounded,
+                        size: 16,
+                        color: mutedColor,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Tooltip(
+                  message: 'Done',
+                  child: InkWell(
+                    canRequestFocus: false,
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: _commitAndFinish,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: widget.textBox.color.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Icon(
+                        Icons.check_rounded,
+                        size: 15,
+                        color: widget.textBox.color,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
             if (widget.textBox.isLatex) ...[
@@ -407,7 +523,7 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.04),
+                      color: previewBg,
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(
                         color: widget.textBox.color.withValues(alpha: 0.25),
@@ -415,26 +531,45 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                       ),
                     ),
                     child: Center(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Math.tex(
-                          raw.isEmpty ? r'\dots' : textValue,
-                          textStyle: TextStyle(
-                            color: widget.textBox.color,
-                            fontSize: _fontSize,
-                          ),
-                          mathStyle: MathStyle.display,
-                          onErrorFallback: (err) => Text(
-                            err.message,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.redAccent,
-                              fontSize: math.max(10.0, _fontSize * 0.65),
+                      child: raw.isEmpty
+                          ? Text(
+                              'Preview',
+                              style: TextStyle(
+                                color: hintColor,
+                                fontSize: 12,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            )
+                          : SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Math.tex(
+                                textValue,
+                                textStyle: TextStyle(
+                                  color: widget.textBox.color,
+                                  fontSize: _fontSize,
+                                ),
+                                mathStyle: MathStyle.display,
+                                onErrorFallback: (_) => Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 14,
+                                      color: Colors.amber.shade700,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Incomplete syntax',
+                                      style: TextStyle(
+                                        color: Colors.amber.shade700,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ),
                     ),
                   );
                 },
@@ -451,6 +586,11 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
               focusNode: _focusNode,
               autofocus: true,
               maxLines: null,
+              autocorrect: !widget.textBox.isLatex,
+              enableSuggestions: !widget.textBox.isLatex,
+              textCapitalization: widget.textBox.isLatex
+                  ? TextCapitalization.none
+                  : TextCapitalization.sentences,
               keyboardType: TextInputType.multiline,
               textInputAction: TextInputAction.newline,
               cursorColor: widget.textBox.color,
@@ -472,7 +612,12 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                 hintText: widget.textBox.isLatex
                     ? r'Type LaTeX (e.g. \frac{a}{b})'
                     : 'Type text...',
-                hintStyle: TextStyle(color: Colors.black38, fontSize: _fontSize),
+                hintStyle: TextStyle(
+                  color: hintColor,
+                  fontSize: widget.textBox.isLatex
+                      ? math.max(12.0, _fontSize * 0.78)
+                      : _fontSize,
+                ),
               ),
               onChanged: (val) {
                 widget.onUpdate(val, _position, _fontSize, _width);
@@ -512,26 +657,23 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
         ),
       ),
       child: widget.textBox.isLatex
-          ? ClipRect(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const NeverScrollableScrollPhysics(),
-                clipBehavior: Clip.none,
-                child: Center(
-                  heightFactor: 1.2,
-                  child: Math.tex(
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.center,
+              child: Center(
+                heightFactor: 1.2,
+                child: Math.tex(
+                  widget.textBox.text,
+                  textStyle: TextStyle(
+                    color: widget.textBox.color,
+                    fontSize: widget.textBox.fontSize,
+                  ),
+                  mathStyle: MathStyle.display,
+                  onErrorFallback: (err) => Text(
                     widget.textBox.text,
-                    textStyle: TextStyle(
+                    style: TextStyle(
                       color: widget.textBox.color,
                       fontSize: widget.textBox.fontSize,
-                    ),
-                    mathStyle: MathStyle.display,
-                    onErrorFallback: (err) => Text(
-                      widget.textBox.text,
-                      style: TextStyle(
-                        color: widget.textBox.color,
-                        fontSize: widget.textBox.fontSize,
-                      ),
                     ),
                   ),
                 ),

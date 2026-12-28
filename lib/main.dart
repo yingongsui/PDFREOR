@@ -35,13 +35,19 @@ void main() async {
 class PDFREORApp extends StatelessWidget {
   const PDFREORApp({super.key});
 
+  static const Color _dodgerBlue = Color(0xFF1E90FF);
+
   static ThemeData _buildTheme(Brightness brightness) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF1E88E5),
+    final isDark = brightness == Brightness.dark;
+    final seeded = ColorScheme.fromSeed(
+      seedColor: _dodgerBlue,
       brightness: brightness,
     );
-    final overlayBrightness =
-        brightness == Brightness.dark ? Brightness.light : Brightness.dark;
+    final colorScheme = seeded.copyWith(
+      primary: isDark ? const Color(0xFF5CAEFF) : _dodgerBlue,
+      onPrimary: isDark ? const Color(0xFF002F5C) : Colors.white,
+    );
+    final overlayBrightness = isDark ? Brightness.light : Brightness.dark;
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,

@@ -47,12 +47,38 @@ class LatexOperatorsCard extends StatelessWidget {
     );
     if (added == null || added.isEmpty) return;
     final current = List<String>.from(editorSettings.latexQuickOperators);
-    if (!current.contains(added)) {
-      current.add(added);
-      await onSettingsUpdated(
-        editorSettings.copyWith(latexQuickOperators: current),
-      );
+    if (current.contains(added)) {
+      if (context.mounted) {
+        showAppSnackBar(context, 'Operator already exists');
+      }
+      return;
     }
+    current.add(added);
+    await onSettingsUpdated(
+      editorSettings.copyWith(latexQuickOperators: current),
+    );
+  }
+
+  Future<void> _showEditOperatorDialog(BuildContext context, int index) async {
+    final operators = editorSettings.latexQuickOperators;
+    if (index < 0 || index >= operators.length) return;
+    final original = operators[index];
+    final edited = await showDialog<String>(
+      context: context,
+      builder: (_) => AddOperatorDialog(initialText: original),
+    );
+    if (edited == null || edited.isEmpty || edited == original) return;
+    final current = List<String>.from(operators);
+    if (current.contains(edited)) {
+      if (context.mounted) {
+        showAppSnackBar(context, 'Operator already exists');
+      }
+      return;
+    }
+    current[index] = edited;
+    await onSettingsUpdated(
+      editorSettings.copyWith(latexQuickOperators: current),
+    );
   }
 
   Future<void> _showReorderOperatorsSheet(BuildContext context) async {
@@ -143,12 +169,31 @@ class LatexOperatorsCard extends StatelessWidget {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            trailing: ReorderableDragStartListener(
-                              index: index,
-                              child: const Padding(
-                                padding: EdgeInsets.all(8.0),
-                                child: Icon(Icons.drag_handle_rounded, color: Colors.grey),
-                              ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Delete',
+                                  icon: Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 20,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  onPressed: () {
+                                    setSheetState(() {
+                                      reorderedList.removeAt(index);
+                                      changed = true;
+                                    });
+                                  },
+                                ),
+                                ReorderableDragStartListener(
+                                  index: index,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(8.0),
+                                    child: Icon(Icons.drag_handle_rounded, color: Colors.grey),
+                                  ),
+                                ),
+                              ],
                             ),
                           );
                         },
@@ -221,48 +266,52 @@ class LatexOperatorsCard extends StatelessWidget {
                     },
                     builder: (context, candidateData, rejectedData) {
                       final isTargeted = candidateData.isNotEmpty;
-                      final chipWidget = Container(
-                        constraints: const BoxConstraints(minHeight: 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: theme.colorScheme.outlineVariant,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.drag_indicator_rounded,
-                              size: 14,
-                              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                      final chipWidget = InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _showEditOperatorDialog(context, i),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant,
                             ),
-                            const SizedBox(width: 6),
-                            _LatexFormulaText(operatorTex: operators[i], fontSize: 13),
-                            const SizedBox(width: 6),
-                            Tooltip(
-                              message: 'Delete',
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(12),
-                                onTap: () async {
-                                  final updatedList = List<String>.from(operators)..removeAt(i);
-                                  await onSettingsUpdated(
-                                    editorSettings.copyWith(latexQuickOperators: updatedList),
-                                  );
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.all(2),
-                                  child: Icon(
-                                    Icons.close_rounded,
-                                    size: 14,
-                                    color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.drag_indicator_rounded,
+                                size: 14,
+                                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                              ),
+                              const SizedBox(width: 6),
+                              _LatexFormulaText(operatorTex: operators[i], fontSize: 13),
+                              const SizedBox(width: 6),
+                              Tooltip(
+                                message: 'Delete',
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () async {
+                                    final updatedList = List<String>.from(operators)..removeAt(i);
+                                    await onSettingsUpdated(
+                                      editorSettings.copyWith(latexQuickOperators: updatedList),
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(2),
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 14,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       );
 
@@ -306,35 +355,42 @@ class LatexOperatorsCard extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => _showAddOperatorDialog(context),
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Add Operator'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _showReorderOperatorsSheet(context),
-                  icon: const Icon(Icons.swap_vert_rounded, size: 16),
-                  label: const Text('Reorder List'),
-                ),
-                TextButton.icon(
-                  onPressed: () async {
-                    await onSettingsUpdated(
-                      editorSettings.copyWith(latexQuickOperators: kDefaultLatexOperators),
-                    );
-                    if (context.mounted) {
-                      showAppSnackBar(context, 'Operators reset to default');
-                    }
-                  },
-                  icon: const Icon(Icons.restore_rounded, size: 16),
-                  label: const Text('Reset Defaults'),
-                ),
-              ],
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SettingsActionButton(
+                    onPressed: () async {
+                      await onSettingsUpdated(
+                        editorSettings.copyWith(latexQuickOperators: kDefaultLatexOperators),
+                      );
+                      if (context.mounted) {
+                        showAppSnackBar(context, 'Operators reset to default');
+                      }
+                    },
+                    icon: Icons.restore_rounded,
+                    label: 'Reset Defaults',
+                    variant: SettingsActionVariant.danger,
+                  ),
+                  SettingsActionButton(
+                    onPressed: () => _showReorderOperatorsSheet(context),
+                    icon: Icons.swap_vert_rounded,
+                    label: 'Reorder List',
+                    variant: SettingsActionVariant.secondary,
+                  ),
+                  SettingsActionButton(
+                    onPressed: () => _showAddOperatorDialog(context),
+                    icon: Icons.add_rounded,
+                    label: 'Add Operator',
+                    variant: SettingsActionVariant.primary,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -343,14 +399,24 @@ class LatexOperatorsCard extends StatelessWidget {
 }
 
 class AddOperatorDialog extends StatefulWidget {
-  const AddOperatorDialog({super.key});
+  final String? initialText;
+
+  const AddOperatorDialog({super.key, this.initialText});
 
   @override
   State<AddOperatorDialog> createState() => _AddOperatorDialogState();
 }
 
 class _AddOperatorDialogState extends State<AddOperatorDialog> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller;
+
+  bool get _isEditing => widget.initialText != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText ?? '');
+  }
 
   @override
   void dispose() {
@@ -362,25 +428,30 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.functions_rounded, color: Colors.blue),
-          SizedBox(width: 8),
-          Text('Add Math Operator'),
+          Icon(Icons.functions_rounded, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          Text(_isEditing ? 'Edit Math Operator' : 'Add Math Operator'),
         ],
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Enter a LaTeX operator or formula snippet to add to the quick bar:',
-            style: TextStyle(fontSize: 13),
+          Text(
+            _isEditing
+                ? 'Update the LaTeX operator or formula snippet:'
+                : 'Enter a LaTeX operator or formula snippet to add to the quick bar:',
+            style: const TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _controller,
             autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            textCapitalization: TextCapitalization.none,
             style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w600),
             decoration: const InputDecoration(
               border: OutlineInputBorder(),
@@ -402,17 +473,38 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
                   border: Border.all(color: theme.colorScheme.outlineVariant),
                 ),
                 alignment: Alignment.center,
-                child: Math.tex(
-                  text.isEmpty ? r'\dots' : text,
-                  textStyle: const TextStyle(fontSize: 16),
-                  mathStyle: MathStyle.display,
-                  onErrorFallback: (err) => Text(
-                    'Invalid: ${err.message}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.redAccent, fontSize: 11),
-                  ),
-                ),
+                child: text.isEmpty
+                    ? Text(
+                        'Preview',
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      )
+                    : Math.tex(
+                        text,
+                        textStyle: const TextStyle(fontSize: 16),
+                        mathStyle: MathStyle.display,
+                        onErrorFallback: (_) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 14,
+                              color: Colors.amber.shade700,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Incomplete syntax (snippet still allowed)',
+                              style: TextStyle(
+                                color: Colors.amber.shade700,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
               );
             },
           ),
@@ -429,7 +521,7 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
             final text = value.text.trim();
             return FilledButton(
               onPressed: text.isEmpty ? null : () => Navigator.pop(context, text),
-              child: const Text('Add'),
+              child: Text(_isEditing ? 'Save' : 'Add'),
             );
           },
         ),

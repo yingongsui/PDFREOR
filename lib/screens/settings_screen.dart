@@ -216,16 +216,18 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       if (!_hasPermission)
-                        FilledButton.tonalIcon(
+                        SettingsActionButton(
                           onPressed: _requestPermission,
-                          icon: const Icon(Icons.lock_open_rounded, size: 16),
-                          label: const Text('Grant Access'),
+                          icon: Icons.lock_open_rounded,
+                          label: 'Grant Access',
+                          variant: SettingsActionVariant.primary,
                         )
                       else
-                        OutlinedButton.icon(
+                        SettingsActionButton(
                           onPressed: () => _scannerService.openSettings(),
-                          icon: const Icon(Icons.settings_rounded, size: 16),
-                          label: const Text('Manage in Settings'),
+                          icon: Icons.settings_rounded,
+                          label: 'Manage in Settings',
+                          variant: SettingsActionVariant.secondary,
                         ),
                     ],
                   ),
@@ -266,28 +268,83 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     ],
                   ),
                   const SizedBox(height: 14),
-                  SegmentedButton<AppFontFamily>(
-                    segments: const [
-                      ButtonSegment<AppFontFamily>(
-                        value: AppFontFamily.sansSerif,
-                        label: Text('Sans-Serif'),
-                        icon: Icon(Icons.format_size_rounded, size: 16),
-                      ),
-                      ButtonSegment<AppFontFamily>(
-                        value: AppFontFamily.serif,
-                        label: Text('Serif'),
-                        icon: Icon(Icons.font_download_rounded, size: 16),
-                      ),
-                      ButtonSegment<AppFontFamily>(
-                        value: AppFontFamily.monospace,
-                        label: Text('Mono'),
-                        icon: Icon(Icons.code_rounded, size: 16),
-                      ),
-                    ],
-                    selected: {_editorSettings.textBoxFont},
-                    onSelectionChanged: (newSelection) {
-                      _updateEditorSettings(
-                        _editorSettings.copyWith(textBoxFont: newSelection.first),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      const spacing = 10.0;
+                      final fontOptions = const [
+                        (
+                          font: AppFontFamily.sansSerif,
+                          label: 'Sans-Serif',
+                          subtitle: 'Modern',
+                          sample: 'Aa',
+                        ),
+                        (
+                          font: AppFontFamily.serif,
+                          label: 'Serif',
+                          subtitle: 'Classic',
+                          sample: 'Aa',
+                        ),
+                        (
+                          font: AppFontFamily.monospace,
+                          label: 'Monospace',
+                          subtitle: 'Code',
+                          sample: 'Aa',
+                        ),
+                      ];
+                      final cardWidth = (constraints.maxWidth - spacing * 2) / 3;
+                      return Row(
+                        children: [
+                          for (int i = 0; i < fontOptions.length; i++) ...[
+                            if (i > 0) const SizedBox(width: spacing),
+                            SizedBox(
+                              width: cardWidth,
+                              child: _SelectableOptionCard(
+                                selected: _editorSettings.textBoxFont == fontOptions[i].font,
+                                onTap: () {
+                                  _updateEditorSettings(
+                                    _editorSettings.copyWith(textBoxFont: fontOptions[i].font),
+                                  );
+                                },
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      fontOptions[i].sample,
+                                      style: TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w700,
+                                        fontFamily: fontOptions[i].font.cssFontFamily,
+                                        color: _editorSettings.textBoxFont == fontOptions[i].font
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      fontOptions[i].label,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      fontOptions[i].subtitle,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       );
                     },
                   ),
@@ -361,64 +418,73 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  for (final option in const [
-                    (
-                      mode: AnnotationPersistenceMode.fileDefault,
-                      title: 'Auto (Follow File)',
-                      subtitle: 'Reopen Advanced files as editable; keep plain PDFs as Standard.',
-                    ),
-                    (
-                      mode: AnnotationPersistenceMode.alwaysEditable,
-                      title: 'Always Advanced (Editable)',
-                      subtitle: 'Embed tagged annotation stream + JSON so edits stay editable after reopen.',
-                    ),
-                    (
-                      mode: AnnotationPersistenceMode.alwaysFlattened,
-                      title: 'Always Standard (Flattened)',
-                      subtitle: 'Bake annotations as plain PDF graphics with no embedded JSON.',
-                    ),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          _updateEditorSettings(
-                            _editorSettings.copyWith(
-                              annotationPersistenceMode: option.mode,
-                            ),
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: _editorSettings.annotationPersistenceMode == option.mode
-                                ? theme.colorScheme.primaryContainer.withValues(alpha: 0.45)
-                                : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.28),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: _editorSettings.annotationPersistenceMode == option.mode
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _editorSettings.annotationPersistenceMode == option.mode
-                                    ? Icons.radio_button_checked_rounded
-                                    : Icons.radio_button_unchecked_rounded,
-                                size: 20,
-                                color: _editorSettings.annotationPersistenceMode == option.mode
-                                    ? theme.colorScheme.primary
-                                    : theme.colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
+                  const SizedBox(height: 14),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final options = const [
+                        (
+                          mode: AnnotationPersistenceMode.fileDefault,
+                          icon: Icons.auto_mode_rounded,
+                          title: 'Auto (Follow File)',
+                          subtitle: 'Reopen Advanced files as editable; keep plain PDFs as Standard.',
+                        ),
+                        (
+                          mode: AnnotationPersistenceMode.alwaysEditable,
+                          icon: Icons.edit_document,
+                          title: 'Always Advanced',
+                          subtitle: 'Embed tagged stream + JSON so edits stay editable after reopen.',
+                        ),
+                        (
+                          mode: AnnotationPersistenceMode.alwaysFlattened,
+                          icon: Icons.picture_as_pdf_rounded,
+                          title: 'Always Standard',
+                          subtitle: 'Bake annotations as plain PDF graphics with no embedded JSON.',
+                        ),
+                      ];
+                      final threeColumns = constraints.maxWidth >= 560;
+                      const spacing = 10.0;
+                      final cardWidth = threeColumns
+                          ? (constraints.maxWidth - spacing * 2) / 3
+                          : constraints.maxWidth;
+
+                      return Wrap(
+                        spacing: spacing,
+                        runSpacing: spacing,
+                        children: [
+                          for (final option in options)
+                            SizedBox(
+                              width: cardWidth,
+                              child: _SelectableOptionCard(
+                                selected: _editorSettings.annotationPersistenceMode == option.mode,
+                                onTap: () {
+                                  _updateEditorSettings(
+                                    _editorSettings.copyWith(
+                                      annotationPersistenceMode: option.mode,
+                                    ),
+                                  );
+                                },
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(6),
+                                      decoration: BoxDecoration(
+                                        color: (_editorSettings.annotationPersistenceMode == option.mode
+                                                ? theme.colorScheme.primary
+                                                : theme.colorScheme.onSurfaceVariant)
+                                            .withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Icon(
+                                        option.icon,
+                                        size: 18,
+                                        color: _editorSettings.annotationPersistenceMode == option.mode
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
                                     Text(
                                       option.title,
                                       style: const TextStyle(
@@ -426,23 +492,23 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
+                                    const SizedBox(height: 3),
                                     Text(
                                       option.subtitle,
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         color: theme.colorScheme.onSurfaceVariant,
-                                        height: 1.25,
+                                        height: 1.3,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
           ),
@@ -452,13 +518,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           // Section: Storage & Cache
           const SettingsSectionHeader(title: 'Storage & Maintenance', icon: Icons.storage_rounded),
           const SizedBox(height: 8),
-          HiddenFoldersCard(
-            hiddenFolders: _hiddenFolders,
-            onAddFolder: _addHiddenFolder,
-            onRemoveFolder: _removeHiddenFolder,
-            onClearAll: _clearHiddenFolders,
-          ),
-          const SizedBox(height: 12),
           SettingsCard(
             child: ListTile(
               leading: const SettingsIconBadge(icon: Icons.cleaning_services_rounded),
@@ -467,6 +526,13 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => showClearThumbnailCacheDialog(context),
             ),
+          ),
+          const SizedBox(height: 12),
+          HiddenFoldersCard(
+            hiddenFolders: _hiddenFolders,
+            onAddFolder: _addHiddenFolder,
+            onRemoveFolder: _removeHiddenFolder,
+            onClearAll: _clearHiddenFolders,
           ),
 
           const SizedBox(height: 24),
@@ -516,7 +582,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Version 3.3.0',
+                            'Version 3.4.0',
                             style: TextStyle(
                               fontSize: 13,
                               color: theme.colorScheme.onSurfaceVariant,
@@ -625,6 +691,48 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
         await _copyGitHubLink(context);
       }
     }
+  }
+}
+
+class _SelectableOptionCard extends StatelessWidget {
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  const _SelectableOptionCard({
+    required this.selected,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected
+          ? colorScheme.primaryContainer.withValues(alpha: 0.5)
+          : colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? colorScheme.primary
+                  : colorScheme.outlineVariant.withValues(alpha: 0.55),
+              width: selected ? 1.8 : 1.0,
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
   }
 }
 

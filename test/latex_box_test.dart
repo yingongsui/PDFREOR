@@ -405,5 +405,81 @@ void main() {
       // 1.0 border + 6.0 horizontal padding = 7.0 left offset (left-aligned, not centered)
       expect(textTopLeft.dx, moreOrLessEquals(7.0, epsilon: 0.1));
     });
+
+    testWidgets('LaTeX editor supports smart placeholder insertion, Done/Delete, and disables autocorrect', (tester) async {
+      final box = DrawnTextBox(
+        id: 'latex_edit',
+        text: '',
+        position: Offset.zero,
+        color: Colors.yellow, // light ink should switch card bg to dark
+        fontSize: 18.0,
+        pageNumber: 1,
+        width: 180.0,
+        isLatex: true,
+      );
+
+      String latestText = '';
+      bool finished = false;
+      bool deleted = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: TextBoxCanvasItem(
+                    textBox: box,
+                    isEditing: true,
+                    onStartEditing: () {},
+                    onFinishEditing: () => finished = true,
+                    onUpdate: (t, _, _, _) {
+                      latestText = t;
+                    },
+                    onLayoutModificationCommitted: (_, _) {},
+                    onDelete: () => deleted = true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Comfortable minimum editing width >= 280
+      final cardSize = tester.getSize(find.byType(TextBoxCanvasItem));
+      expect(cardSize.width, greaterThanOrEqualTo(280.0));
+
+      // Autocorrect & suggestions disabled for LaTeX input
+      final textField = tester.widget<TextField>(find.byType(TextField));
+      expect(textField.autocorrect, isFalse);
+      expect(textField.enableSuggestions, isFalse);
+      expect(textField.textCapitalization, TextCapitalization.none);
+
+      // Empty preview shows calm 'Preview' placeholder
+      expect(find.text('Preview'), findsOneWidget);
+
+      // Tapping \frac{a}{b} inserts template and selects placeholder 'a'
+      final fracChip = find.byTooltip(r'\frac{a}{b}');
+      expect(fracChip, findsOneWidget);
+      await tester.tap(fracChip);
+      await tester.pump();
+      expect(latestText, r'\frac{a}{b}');
+      final ctrl = textField.controller!;
+      expect(ctrl.selection.textInside(ctrl.text), 'a');
+
+      // Done button commits and finishes
+      await tester.tap(find.byTooltip('Done'));
+      await tester.pump();
+      expect(finished, isTrue);
+
+      // Delete button triggers deletion
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pump();
+      expect(deleted, isTrue);
+    });
   });
 }

@@ -68,4 +68,37 @@ void main() {
     expect(updatedSettings, isNotNull);
     expect(updatedSettings!.latexQuickOperators, [r'\leq']);
   });
+
+  testWidgets('LatexOperatorsCard tapping chip opens edit dialog and updates operator', (tester) async {
+    EditorSettings? updatedSettings;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LatexOperatorsCard(
+              editorSettings: const EditorSettings(
+                latexQuickOperators: [r'\neq', r'\leq'],
+              ),
+              onSettingsUpdated: (updated) async {
+                updatedSettings = updated;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byType(Math).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Math Operator'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), r'\approx');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(updatedSettings, isNotNull);
+    expect(updatedSettings!.latexQuickOperators, [r'\approx', r'\leq']);
+  });
 }

@@ -54,50 +54,48 @@ class HiddenFoldersCard extends StatelessWidget {
           ),
           if (hiddenFolders.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
-                ),
-              ),
-              child: Column(
-                children: [
-                  for (int i = 0; i < hiddenFolders.length; i++) ...[
-                    if (i > 0)
-                      Divider(
-                        height: 1,
-                        indent: 12,
-                        endIndent: 12,
-                        color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final twoColumns = constraints.maxWidth >= 520;
+                const spacing = 10.0;
+                final cardWidth = twoColumns
+                    ? (constraints.maxWidth - spacing) / 2
+                    : constraints.maxWidth;
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: [
+                    for (final path in hiddenFolders)
+                      SizedBox(
+                        width: cardWidth,
+                        child: _HiddenFolderCardTile(
+                          folderPath: path,
+                          onUnhide: () => onRemoveFolder(path),
+                        ),
                       ),
-                    _HiddenFolderRow(
-                      folderPath: hiddenFolders[i],
-                      onUnhide: () => onRemoveFolder(hiddenFolders[i]),
-                    ),
                   ],
-                ],
-              ),
+                );
+              },
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               if (hiddenFolders.isNotEmpty) ...[
-                TextButton.icon(
+                SettingsActionButton(
                   onPressed: onClearAll,
-                  icon: const Icon(Icons.clear_all_rounded, size: 16),
-                  label: const Text('Clear All'),
+                  icon: Icons.clear_all_rounded,
+                  label: 'Clear All',
+                  variant: SettingsActionVariant.danger,
                 ),
                 const SizedBox(width: 8),
               ],
-              FilledButton.tonalIcon(
+              SettingsActionButton(
                 onPressed: onAddFolder,
-                icon: const Icon(Icons.create_new_folder_outlined, size: 16),
-                label: const Text('Add Folder'),
+                icon: Icons.create_new_folder_outlined,
+                label: 'Add Folder',
+                variant: SettingsActionVariant.primary,
               ),
             ],
           ),
@@ -107,11 +105,11 @@ class HiddenFoldersCard extends StatelessWidget {
   }
 }
 
-class _HiddenFolderRow extends StatelessWidget {
+class _HiddenFolderCardTile extends StatelessWidget {
   final String folderPath;
   final VoidCallback onUnhide;
 
-  const _HiddenFolderRow({
+  const _HiddenFolderCardTile({
     required this.folderPath,
     required this.onUnhide,
   });
@@ -119,49 +117,71 @@ class _HiddenFolderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final baseName = p.basename(folderPath);
     final displayName = baseName.isNotEmpty ? baseName : folderPath;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-      child: Row(
-        children: [
-          Icon(
-            Icons.folder_off_outlined,
-            size: 18,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  displayName,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  folderPath,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+    return Material(
+      color: colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.55),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.folder_off_outlined,
+                size: 18,
+                color: colorScheme.primary,
+              ),
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.visibility_rounded, size: 18),
-            tooltip: 'Unhide folder',
-            visualDensity: VisualDensity.compact,
-            onPressed: onUnhide,
-          ),
-        ],
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    displayName,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    folderPath,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.visibility_rounded, size: 18),
+              tooltip: 'Unhide folder',
+              visualDensity: VisualDensity.compact,
+              color: colorScheme.primary,
+              onPressed: onUnhide,
+            ),
+          ],
+        ),
       ),
     );
   }
