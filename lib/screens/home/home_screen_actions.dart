@@ -5,7 +5,6 @@ extension _HomeScreenActions on _HomeScreenState {
     String message, {
     Color? backgroundColor,
     Duration duration = const Duration(seconds: 3),
-    bool replaceCurrent = false,
   }) {
     if (!mounted) return;
     AppToast.show(
@@ -188,7 +187,7 @@ extension _HomeScreenActions on _HomeScreenState {
   Future<void> _openExternal(PdfFileInfo file) async {
     try {
       final res = await PlatformBridge.openFileExternally(file.path);
-      if (res.type != ResultType.done) {
+      if (!res.ok) {
         _showHomeSnackBar('Unable to open: ${res.message}');
       }
     } catch (e) {
@@ -275,7 +274,6 @@ extension _HomeScreenActions on _HomeScreenState {
           ? 'Copied "${files.first.name}" to clipboard'
           : 'Copied ${files.length} files to clipboard',
       duration: const Duration(seconds: 2),
-      replaceCurrent: true,
     );
   }
 
@@ -294,7 +292,6 @@ extension _HomeScreenActions on _HomeScreenState {
           ? 'Cut "${files.first.name}". Tap Paste on any folder banner.'
           : 'Cut ${files.length} files. Tap Paste on any folder banner.',
       duration: const Duration(seconds: 2),
-      replaceCurrent: true,
     );
   }
 
@@ -332,7 +329,6 @@ extension _HomeScreenActions on _HomeScreenState {
         _showHomeSnackBar(
           'Cannot write to folder: $e',
           backgroundColor: Colors.red,
-          replaceCurrent: true,
         );
         return;
       }
@@ -407,7 +403,6 @@ extension _HomeScreenActions on _HomeScreenState {
           : (successCount == 1 ? 'Copied 1 file successfully' : 'Copied $successCount files successfully'),
       backgroundColor: Colors.green,
       duration: const Duration(seconds: 2),
-      replaceCurrent: true,
     );
   }
 
@@ -673,15 +668,6 @@ extension _HomeScreenActions on _HomeScreenState {
       isCollapsed: _collapsedFolders.contains(folderPath),
       onToggleCollapse: () => _toggleFolderCollapse(folderPath),
       onHideFolder: () => _hideFolder(folderPath),
-    );
-  }
-
-  void _showHiddenFoldersDialog() {
-    showHiddenFoldersDialog(
-      context,
-      hiddenFolders: _hiddenFolders,
-      onUnhideFolder: _unhideFolder,
-      onUnhideAll: _unhideAllFolders,
     );
   }
 }

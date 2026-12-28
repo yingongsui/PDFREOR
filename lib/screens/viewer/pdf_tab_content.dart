@@ -6,7 +6,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:pdfrx/pdfrx.dart' as pdfrx;
 import '../../controllers/drawing_controller.dart';
 import '../../models/editor_models.dart';
@@ -456,17 +455,10 @@ class PdfTabContentState extends State<PdfTabContent> {
     _pagesCount = math.max(1, _initialPageNumber);
     _drawingController = DrawingController();
     _drawingController.addListener(_onDrawingControllerChanged);
+    _applyEditorSettings(EditorSettingsService.settingsNotifier.value);
     EditorSettingsService.settingsNotifier.addListener(_onExternalSettingsChanged);
     _isMetaZoomModifierPressed = _isPrimaryZoomModifierDown;
     HardwareKeyboard.instance.addHandler(_handleGlobalModifierKeyEvent);
-
-    EditorSettingsService.loadSettings().then((s) {
-      if (mounted) {
-        setState(() {
-          _applyEditorSettings(s);
-        });
-      }
-    });
   }
 
   @override

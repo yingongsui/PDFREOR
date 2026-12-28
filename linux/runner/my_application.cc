@@ -148,6 +148,26 @@ static void desktop_method_call_cb(FlMethodChannel* channel,
     }
     g_autoptr(FlValue) res_val = fl_value_new_bool(ok);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(res_val));
+  } else if (g_strcmp0(method, "openFile") == 0) {
+    gboolean ok = FALSE;
+    FlValue* args = fl_method_call_get_args(method_call);
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+      FlValue* path_val = fl_value_lookup_string(args, "path");
+      if (path_val != nullptr &&
+          fl_value_get_type(path_val) == FL_VALUE_TYPE_STRING) {
+        const gchar* path = fl_value_get_string(path_val);
+        if (path != nullptr && path[0] != '\0' &&
+            g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
+          g_autofree gchar* file_uri =
+              g_filename_to_uri(path, nullptr, nullptr);
+          if (file_uri != nullptr) {
+            ok = g_app_info_launch_default_for_uri(file_uri, nullptr, nullptr);
+          }
+        }
+      }
+    }
+    g_autoptr(FlValue) res_val = fl_value_new_bool(ok);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(res_val));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }

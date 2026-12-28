@@ -354,9 +354,9 @@ extension _HomeScreenViews on _HomeScreenState {
                         variant: SettingsActionVariant.neutral,
                       ),
                       SettingsActionButton(
-                        onPressed: _showHiddenFoldersDialog,
-                        icon: Icons.visibility_outlined,
-                        label: 'Show Hidden Folders',
+                        onPressed: _unhideAllFolders,
+                        icon: Icons.visibility_rounded,
+                        label: 'Unhide All',
                         variant: SettingsActionVariant.primary,
                       ),
                     ] else ...[

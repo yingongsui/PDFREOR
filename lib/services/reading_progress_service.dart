@@ -26,6 +26,19 @@ class ReadingProgressService {
   Timer? _debounceTimer;
   Future<void> _writeQueue = Future.value();
 
+  static void _trimLru<V>(LinkedHashMap<String, V> map) {
+    while (map.length > _maxEntries) {
+      map.remove(map.keys.first);
+    }
+  }
+
+  static V? _putLru<V>(LinkedHashMap<String, V> map, String key, V value) {
+    final prev = map.remove(key);
+    map[key] = value;
+    _trimLru(map);
+    return prev;
+  }
+
   Future<File> _getFile() {
     return AppDataDirectory.resolveFile(
       _fileName,
@@ -58,9 +71,7 @@ class ReadingProgressService {
                 _pageByPath[entry.key] = page;
               }
             }
-            while (_pageByPath.length > _maxEntries) {
-              _pageByPath.remove(_pageByPath.keys.first);
-            }
+            _trimLru(_pageByPath);
           }
           final rawZooms = decoded['zooms'];
           if (rawZooms is Map<String, dynamic>) {
@@ -74,9 +85,7 @@ class ReadingProgressService {
                 _zoomByPath[entry.key] = zoom;
               }
             }
-            while (_zoomByPath.length > _maxEntries) {
-              _zoomByPath.remove(_zoomByPath.keys.first);
-            }
+            _trimLru(_zoomByPath);
           }
         }
       }
@@ -105,11 +114,7 @@ class ReadingProgressService {
         return;
       }
     } else {
-      final prev = _pageByPath.remove(filePath);
-      _pageByPath[filePath] = normalized;
-      while (_pageByPath.length > _maxEntries) {
-        _pageByPath.remove(_pageByPath.keys.first);
-      }
+      final prev = _putLru(_pageByPath, filePath, normalized);
       if (prev == normalized) {
         return;
       }
@@ -136,11 +141,7 @@ class ReadingProgressService {
   /// Records [zoom] level for [filePath].
   void saveLastZoom(String filePath, double zoom, {bool immediate = false}) {
     if (filePath.isEmpty || zoom <= 0.05 || zoom > 50.0) return;
-    final prev = _zoomByPath.remove(filePath);
-    _zoomByPath[filePath] = zoom;
-    while (_zoomByPath.length > _maxEntries) {
-      _zoomByPath.remove(_zoomByPath.keys.first);
-    }
+    final prev = _putLru(_zoomByPath, filePath, zoom);
     if (prev != null && (prev - zoom).abs() < 0.005) {
       return;
     }

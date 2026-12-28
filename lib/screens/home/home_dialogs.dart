@@ -1,15 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
-import 'package:path/path.dart' as p;
 import '../../models/pdf_file_info.dart';
+import '../../services/pdf_scanner_service.dart';
 import '../../services/platform_bridge.dart';
 import '../../widgets/app_toast.dart';
 
-String folderDisplayName(String folderPath) {
-  final baseName = p.basename(folderPath);
-  return baseName.isNotEmpty ? baseName : folderPath;
-}
+String folderDisplayName(String folderPath) =>
+    PdfScannerService.folderDisplayName(folderPath);
 
 class _ContextMenuAction {
   final IconData icon;
@@ -208,7 +205,6 @@ void showAddPdfOptionsSheet(
 }
 
 void showPdfFileDetailsDialog(BuildContext context, PdfFileInfo file) {
-  final dateFormat = DateFormat('yyyy-MM-dd HH:mm:ss');
   showDialog(
     context: context,
     builder: (dialogContext) => AlertDialog(
@@ -228,7 +224,7 @@ void showPdfFileDetailsDialog(BuildContext context, PdfFileInfo file) {
             const Divider(),
             _buildDetailRow('File Size', file.formattedSize),
             const Divider(),
-            _buildDetailRow('Last Modified', dateFormat.format(file.lastModified)),
+            _buildDetailRow('Last Modified', file.formattedDateTimeFull),
             const Divider(),
             _buildDetailRow('Full Path', file.path),
           ],
@@ -451,93 +447,5 @@ void showFolderContextMenu(
         onTap: onHideFolder,
       ),
     ],
-  );
-}
-
-Future<void> showHiddenFoldersDialog(
-  BuildContext context, {
-  required Set<String> hiddenFolders,
-  required Future<void> Function(String folderPath) onUnhideFolder,
-  required Future<void> Function() onUnhideAll,
-}) {
-  final currentHidden = hiddenFolders.toList()..sort();
-  return showDialog<void>(
-    context: context,
-    builder: (dialogContext) {
-      return StatefulBuilder(
-        builder: (context, setDialogState) {
-          final theme = Theme.of(context);
-          return AlertDialog(
-            title: const Text('Hidden Folders'),
-            content: SizedBox(
-              width: 440,
-              child: currentHidden.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        'No hidden folders.',
-                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                    )
-                  : ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 320),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: currentHidden.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final folderPath = currentHidden[index];
-                          final folderName = folderDisplayName(folderPath);
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              Icons.folder_off_outlined,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            title: Text(
-                              folderName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              folderPath,
-                              style: const TextStyle(fontSize: 11),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: TextButton(
-                              onPressed: () async {
-                                await onUnhideFolder(folderPath);
-                                setDialogState(() {
-                                  currentHidden.remove(folderPath);
-                                });
-                              },
-                              child: const Text('Show'),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-            ),
-            actions: [
-              if (currentHidden.isNotEmpty)
-                TextButton(
-                  onPressed: () async {
-                    await onUnhideAll();
-                    setDialogState(() {
-                      currentHidden.clear();
-                    });
-                  },
-                  child: const Text('Show All'),
-                ),
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Close'),
-              ),
-            ],
-          );
-        },
-      );
-    },
   );
 }

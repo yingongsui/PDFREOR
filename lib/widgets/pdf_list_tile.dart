@@ -1,11 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:intl/intl.dart';
 import '../models/pdf_file_info.dart';
 import 'shared_pdf_thumbnail.dart';
 
 class PdfListTile extends StatelessWidget {
-  static final DateFormat _dateFormat = DateFormat('yyyy-MM-dd HH:mm');
-
   final PdfFileInfo file;
   final bool isOpen;
   final bool isSelectionMode;
@@ -26,7 +23,6 @@ class PdfListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dateFormat = _dateFormat;
 
     return Card(
       elevation: isOpen ? 2 : 0,
@@ -139,7 +135,7 @@ class PdfListTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      dateFormat.format(file.lastModified),
+                      file.formattedDateTimeShort,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.outline,
                       ),

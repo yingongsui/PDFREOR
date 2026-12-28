@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
+import '../../services/pdf_scanner_service.dart';
 import 'settings_widgets.dart';
 
 class HiddenFoldersCard extends StatelessWidget {
@@ -100,8 +100,7 @@ class _HiddenFolderCardTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final baseName = p.basename(folderPath);
-    final displayName = baseName.isNotEmpty ? baseName : folderPath;
+    final displayName = PdfScannerService.folderDisplayName(folderPath);
 
     return Material(
       color: colorScheme.surfaceContainerLow,

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../models/pdf_file_info.dart';
 import 'app_data_directory.dart';
@@ -62,6 +63,11 @@ class PdfScannerService {
       if (!a[i].hasSameMetadata(b[i])) return false;
     }
     return true;
+  }
+
+  static String folderDisplayName(String folderPath) {
+    final baseName = p.basename(normalizeFolderPath(folderPath));
+    return baseName.isNotEmpty ? baseName : folderPath;
   }
 
   static String normalizeFolderPath(String folderPath) {

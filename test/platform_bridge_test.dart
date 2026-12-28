@@ -86,4 +86,24 @@ void main() {
     );
     expect(revealedPath, '/Users/yin/Documents/sample.pdf');
   });
+
+  test('PlatformBridge.openFileExternally forwards valid paths via native channel', () async {
+    String? openedPath;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(PlatformBridge.desktopChannel, (call) async {
+      if (call.method == 'openFile') {
+        openedPath = (call.arguments as Map)['path'] as String?;
+        return true;
+      }
+      return null;
+    });
+
+    final emptyRes = await PlatformBridge.openFileExternally('');
+    expect(emptyRes.ok, isFalse);
+    expect(openedPath, isNull);
+
+    final validRes = await PlatformBridge.openFileExternally('/Users/yin/Documents/paper.pdf');
+    expect(validRes.ok, isTrue);
+    expect(openedPath, '/Users/yin/Documents/paper.pdf');
+  });
 }

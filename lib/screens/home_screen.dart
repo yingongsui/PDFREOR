@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import '../models/pdf_file_info.dart';
 import '../services/pdf_scanner_service.dart';

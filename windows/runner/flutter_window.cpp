@@ -232,6 +232,35 @@ void FlutterWindow::SetupPlatformChannels() {
           return;
         }
 
+        if (method == "openFile") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (args == nullptr) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const auto it = args->find(flutter::EncodableValue("path"));
+          if (it == args->end()) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const auto* raw_path = std::get_if<std::string>(&it->second);
+          if (raw_path == nullptr || raw_path->empty()) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const std::wstring wide_path = Utf16FromUtf8(*raw_path);
+          if (!IsExistingFile(wide_path)) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const INT_PTR exec_res = reinterpret_cast<INT_PTR>(
+              ::ShellExecuteW(nullptr, L"open", wide_path.c_str(), nullptr,
+                              nullptr, SW_SHOWNORMAL));
+          result->Success(flutter::EncodableValue(exec_res > 32));
+          return;
+        }
+
         if (method == "revealInFolder") {
           const auto* args =
               std::get_if<flutter::EncodableMap>(call.arguments());

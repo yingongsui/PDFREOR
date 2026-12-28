@@ -26,16 +26,15 @@ class PdfThumbnailsSidebar extends StatefulWidget {
 class _PdfThumbnailsSidebarState extends State<PdfThumbnailsSidebar> {
   late ScrollController _scrollController;
 
+  static const int _crossAxisCount = 2;
+
   @override
   void initState() {
     super.initState();
     _scrollController = ScrollController();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients && widget.currentPage > 1) {
-        final screenSize = MediaQuery.of(context).size;
-        final isTablet = screenSize.shortestSide >= 600;
-        final cols = isTablet ? 2 : 1;
-        final targetRow = (widget.currentPage - 1) ~/ cols;
+        final targetRow = (widget.currentPage - 1) ~/ _crossAxisCount;
         final targetOffset = targetRow * 190.0;
         final maxScroll = _scrollController.position.maxScrollExtent;
         _scrollController.jumpTo(targetOffset.clamp(0.0, maxScroll));
@@ -53,11 +52,7 @@ class _PdfThumbnailsSidebarState extends State<PdfThumbnailsSidebar> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final screenSize = MediaQuery.of(context).size;
-    final isTablet = screenSize.shortestSide >= 600;
-    final sidebarWidth = isTablet
-        ? math.min(340.0, screenSize.width * 0.45)
-        : math.min(136.0, screenSize.width * 0.38);
-    final crossAxisCount = isTablet ? 2 : 1;
+    final sidebarWidth = math.min(340.0, screenSize.width * 0.45);
 
     return Container(
       width: sidebarWidth,
@@ -78,29 +73,24 @@ class _PdfThumbnailsSidebarState extends State<PdfThumbnailsSidebar> {
           children: [
             // Header
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: isTablet ? 14 : 8,
-                vertical: 10,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 children: [
-                  if (isTablet) ...[
-                    Icon(
-                      Icons.auto_stories_rounded,
-                      size: 20,
-                      color: theme.colorScheme.primary,
+                  Icon(
+                    Icons.auto_stories_rounded,
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Thumbnails',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Thumbnails',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
+                  ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
@@ -108,7 +98,7 @@ class _PdfThumbnailsSidebarState extends State<PdfThumbnailsSidebar> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      isTablet ? '${widget.totalPages}' : '${widget.totalPages}P',
+                      '${widget.totalPages}',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -134,11 +124,11 @@ class _PdfThumbnailsSidebarState extends State<PdfThumbnailsSidebar> {
             Expanded(
               child: GridView.builder(
                 controller: _scrollController,
-                padding: EdgeInsets.all(isTablet ? 12 : 8),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: crossAxisCount,
-                  crossAxisSpacing: isTablet ? 10 : 8,
-                  mainAxisSpacing: isTablet ? 12 : 10,
+                padding: const EdgeInsets.all(12),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: _crossAxisCount,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 12,
                   childAspectRatio: 0.72,
                 ),
                 itemCount: widget.totalPages,

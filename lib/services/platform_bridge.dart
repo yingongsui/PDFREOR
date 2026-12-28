@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 
 /// Shared native channel bridge and desktop capability helpers.
@@ -42,24 +41,50 @@ class PlatformBridge {
     return false;
   }
 
-  static Future<OpenResult> openFileExternally(String filePath) async {
-    if (Platform.isMacOS) {
-      try {
-        final opened = await desktopChannel.invokeMethod<bool>(
-          'openFile',
-          {'path': filePath},
-        );
-        return OpenResult(
-          type: opened == true ? ResultType.done : ResultType.error,
-          message: opened == true ? 'done' : 'Unable to open file in external app',
-        );
-      } on MissingPluginException {
-        // Fall through to OpenFilex if native handler is unavailable (e.g. tests).
-      } catch (e) {
-        return OpenResult(type: ResultType.error, message: e.toString());
-      }
+  static Future<({bool ok, String message})> openFileExternally(String filePath) async {
+    if (filePath.isEmpty) {
+      return (ok: false, message: 'Empty file path');
     }
-    return OpenFilex.open(filePath);
+    try {
+      final opened = await desktopChannel.invokeMethod<bool>(
+        'openFile',
+        {'path': filePath},
+      );
+      if (opened != null) {
+        return (
+          ok: opened,
+          message: opened ? 'done' : 'Unable to open file in external app',
+        );
+      }
+    } on MissingPluginException {
+      // Fall through to OS command fallback when native channel is unattached.
+    } catch (e) {
+      return (ok: false, message: e.toString());
+    }
+
+    if (!await File(filePath).exists()) {
+      return (ok: false, message: 'File does not exist');
+    }
+
+    try {
+      final ProcessResult res;
+      if (Platform.isMacOS) {
+        res = await Process.run('open', [filePath]);
+      } else if (Platform.isLinux) {
+        res = await Process.run('xdg-open', [filePath]);
+      } else if (Platform.isWindows) {
+        res = await Process.run('cmd', ['/c', 'start', '', filePath]);
+      } else {
+        return (ok: false, message: 'Unsupported platform');
+      }
+      final ok = res.exitCode == 0;
+      return (
+        ok: ok,
+        message: ok ? 'done' : (res.stderr.toString().trim()),
+      );
+    } catch (e) {
+      return (ok: false, message: e.toString());
+    }
   }
 
   static String get revealInFolderLabel =>

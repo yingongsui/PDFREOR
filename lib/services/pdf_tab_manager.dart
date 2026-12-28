@@ -49,18 +49,9 @@ class PdfTabManager extends ChangeNotifier {
 
         final restored = <PdfFileInfo>[];
         for (final item in rawList) {
-          if (item is Map<String, dynamic>) {
-            final filePath = item['path'] as String? ?? '';
-            if (filePath.isNotEmpty && await File(filePath).exists()) {
-              restored.add(PdfFileInfo(
-                path: filePath,
-                name: item['name'] as String? ?? 'document.pdf',
-                sizeInBytes: (item['sizeInBytes'] as num?)?.toInt() ?? 0,
-                lastModified: item['lastModified'] != null
-                    ? DateTime.fromMillisecondsSinceEpoch((item['lastModified'] as num).toInt())
-                    : DateTime.now(),
-              ));
-            }
+          final parsed = PdfFileInfo.fromJson(item);
+          if (parsed != null && await File(parsed.path).exists()) {
+            restored.add(parsed);
           }
         }
 
@@ -90,14 +81,7 @@ class PdfTabManager extends ChangeNotifier {
       final file = await _getFile();
       final data = {
         'activeIndex': _activeIndex,
-        'tabs': _openTabs
-            .map((t) => {
-                  'path': t.path,
-                  'name': t.name,
-                  'sizeInBytes': t.sizeInBytes,
-                  'lastModified': t.lastModified.millisecondsSinceEpoch,
-                })
-            .toList(),
+        'tabs': _openTabs.map((t) => t.toJson()).toList(),
       };
       await AtomicFileStore.writeString(file, jsonEncode(data));
     } catch (e) {

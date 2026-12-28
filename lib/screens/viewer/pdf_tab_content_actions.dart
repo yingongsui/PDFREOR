@@ -475,7 +475,7 @@ extension _PdfTabContentActions on PdfTabContentState {
   Future<void> _openExternal() async {
     try {
       final result = await PlatformBridge.openFileExternally(widget.file.path);
-      if (result.type != ResultType.done) {
+      if (!result.ok) {
         _showViewerSnackBar('Cannot open external app: ${result.message}');
       }
     } catch (e) {

@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart' as pdfrx;
@@ -23,6 +22,7 @@ class _PdfDocSession {
 
   _PdfDocSession(this.filePath, {required this.onIdleTimeout});
 
+  static const int _maxDirectMemoryCacheBytes = 64 * 1024 * 1024;
   static const int _maxInMemoryDocBytes = 128 * 1024 * 1024;
 
   static Future<pdfrx.PdfDocument> _openDocumentForThumbnail(String filePath) async {
@@ -34,7 +34,7 @@ class _PdfDocSession {
         return pdfrx.PdfDocument.openData(
           bytes,
           sourceName: filePath,
-          maxSizeToCacheOnMemory: bytes.length,
+          maxSizeToCacheOnMemory: _maxDirectMemoryCacheBytes,
         );
       }
     }
@@ -172,9 +172,20 @@ class PdfThumbnailService {
     );
   }
 
-  String _getPathHash(String filePath) {
-    return md5.convert(utf8.encode(filePath)).toString();
+  @visibleForTesting
+  static String computePathCacheKey(String filePath) {
+    final bytes = utf8.encode(filePath);
+    int h1 = 0x14650FB0739D0383;
+    int h2 = 0x2B992DDFA23249D6;
+    for (int i = 0; i < bytes.length; i++) {
+      final b = bytes[i];
+      h1 = ((h1 ^ b) * 0x100001B3) & 0x7FFFFFFFFFFFFFFF;
+      h2 = (((h2 << 5) + h2) ^ (b + i)) & 0x7FFFFFFFFFFFFFFF;
+    }
+    return '${h1.toRadixString(16).padLeft(16, '0')}${h2.toRadixString(16).padLeft(16, '0')}';
   }
+
+  String _getPathHash(String filePath) => computePathCacheKey(filePath);
 
   double _effectiveTargetWidth(int pageNumber, double targetWidth) {
     final clamped = targetWidth < 40.0 ? 40.0 : targetWidth;

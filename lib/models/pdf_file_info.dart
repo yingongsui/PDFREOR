@@ -49,6 +49,26 @@ class PdfFileInfo {
 
   String get parentDirectoryPath => p.dirname(path);
 
+  static String _twoDigits(int n) => n >= 10 ? '$n' : '0$n';
+
+  /// Formats [lastModified] as `yyyy-MM-dd`.
+  String get formattedDate {
+    final d = lastModified;
+    return '${d.year.toString().padLeft(4, '0')}-${_twoDigits(d.month)}-${_twoDigits(d.day)}';
+  }
+
+  /// Formats [lastModified] as `yyyy-MM-dd HH:mm`.
+  String get formattedDateTimeShort {
+    final d = lastModified;
+    return '$formattedDate ${_twoDigits(d.hour)}:${_twoDigits(d.minute)}';
+  }
+
+  /// Formats [lastModified] as `yyyy-MM-dd HH:mm:ss`.
+  String get formattedDateTimeFull {
+    final d = lastModified;
+    return '$formattedDateTimeShort:${_twoDigits(d.second)}';
+  }
+
   bool hasSameMetadata(PdfFileInfo other) =>
       path == other.path &&
       name == other.name &&
@@ -65,14 +85,14 @@ class PdfFileInfo {
 
   static PdfFileInfo? fromJson(dynamic raw) {
     if (raw is! Map) return null;
-    final path = raw['p'] as String?;
+    final path = (raw['p'] ?? raw['path']) as String?;
     if (path == null || path.isEmpty) return null;
-    final nameRaw = raw['n'] as String?;
+    final nameRaw = (raw['n'] ?? raw['name']) as String?;
     final resolvedName = (nameRaw != null && nameRaw.isNotEmpty)
         ? nameRaw
         : p.basename(path);
-    final size = (raw['s'] as num?)?.toInt() ?? 0;
-    final modifiedMs = (raw['m'] as num?)?.toInt() ?? 0;
+    final size = ((raw['s'] ?? raw['sizeInBytes']) as num?)?.toInt() ?? 0;
+    final modifiedMs = ((raw['m'] ?? raw['lastModified']) as num?)?.toInt() ?? 0;
     return PdfFileInfo(
       path: path,
       name: resolvedName.isNotEmpty ? resolvedName : 'document.pdf',

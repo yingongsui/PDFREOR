@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdfreor/models/pdf_file_info.dart';
 import 'package:pdfreor/services/app_data_directory.dart';
 import 'package:pdfreor/services/pdf_scanner_service.dart';
+import 'package:pdfreor/services/pdf_thumbnail_service.dart';
 
 void main() {
   tearDown(() {
@@ -98,6 +99,41 @@ void main() {
     expect(
       PdfScannerService.fileListsHaveSameMetadata(snapshot.cachedFiles, modifiedFiles),
       isFalse,
+    );
+  });
+
+  test('PdfFileInfo pure-Dart date formatters, dual JSON keys, and thumbnail path cache keys', () {
+    final dt = DateTime(2026, 3, 7, 9, 5, 4);
+    final info = PdfFileInfo(
+      path: '/Users/yin/Docs/report.pdf',
+      name: 'report.pdf',
+      sizeInBytes: 2048,
+      lastModified: dt,
+    );
+    expect(info.formattedDate, '2026-03-07');
+    expect(info.formattedDateTimeShort, '2026-03-07 09:05');
+    expect(info.formattedDateTimeFull, '2026-03-07 09:05:04');
+
+    // Legacy open_tabs.json format compatibility
+    final fromLegacy = PdfFileInfo.fromJson({
+      'path': '/Users/yin/Docs/legacy.pdf',
+      'name': 'legacy.pdf',
+      'sizeInBytes': 1024,
+      'lastModified': dt.millisecondsSinceEpoch,
+    });
+    expect(fromLegacy, isNotNull);
+    expect(fromLegacy!.path, '/Users/yin/Docs/legacy.pdf');
+    expect(fromLegacy.sizeInBytes, 1024);
+
+    // 128-bit 32-hex-char deterministic cache key (replaces crypto MD5)
+    final keyA = PdfThumbnailService.computePathCacheKey('/Users/yin/Docs/a.pdf');
+    final keyB = PdfThumbnailService.computePathCacheKey('/Users/yin/Docs/b.pdf');
+    expect(keyA.length, 32);
+    expect(RegExp(r'^[0-9a-f]{32}$').hasMatch(keyA), isTrue);
+    expect(keyA, isNot(equals(keyB)));
+    expect(
+      PdfThumbnailService.computePathCacheKey('/Users/yin/Docs/a.pdf'),
+      equals(keyA),
     );
   });
 }

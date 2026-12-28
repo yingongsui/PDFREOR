@@ -122,6 +122,7 @@ extension _PdfTabContentSync on PdfTabContentState {
     try {
       final settings = await EditorSettingsService.loadSettings();
       if (!mounted || token != _initGeneration) return;
+      _applyEditorSettings(settings);
 
       final mode = settings.annotationPersistenceMode;
       final needsInspection = mode != AnnotationPersistenceMode.alwaysFlattened;
