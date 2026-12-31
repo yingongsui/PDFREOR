@@ -7,7 +7,7 @@ import '../models/pdf_file_info.dart';
 import '../services/pdf_tab_manager.dart';
 import '../services/reading_progress_service.dart';
 import '../widgets/pdf_thumbnails_sidebar.dart';
-import '../widgets/shared_pdf_thumbnail.dart';
+import '../widgets/side_sheet.dart';
 import 'viewer/pdf_tab_content.dart';
 import 'viewer/pdf_viewer_tab_bar.dart';
 
@@ -103,38 +103,20 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
     final totalPages = activeState?.pagesCount ?? currentInfo.$2;
     final currentPage = activeState?.currentPage ?? currentInfo.$1;
 
-    showGeneralDialog(
+    showRightSideSheet<void>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Close',
-      barrierColor: Colors.black26,
-      transitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (dialogContext, anim1, anim2) {
-        return Align(
-          alignment: Alignment.centerRight,
-          child: Material(
-            color: Colors.transparent,
-            child: PdfThumbnailsSidebar(
-              file: activeFile,
-              totalPages: totalPages,
-              currentPage: currentPage,
-              onPageSelected: (pageNumber) {
-                activeState?.jumpToPage(pageNumber);
-                _pageInfoNotifier.value = (pageNumber, totalPages);
-                Navigator.of(dialogContext).pop();
-              },
-              onClose: () => Navigator.of(dialogContext).pop(),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (context, anim1, anim2, child) {
-        return SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(1.0, 0.0),
-            end: Offset.zero,
-          ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(anim1),
-          child: child,
+      barrierLabel: 'Close Thumbnails',
+      builder: (dialogContext) {
+        return PdfThumbnailsSidebar(
+          file: activeFile,
+          totalPages: totalPages,
+          currentPage: currentPage,
+          onPageSelected: (pageNumber) {
+            activeState?.jumpToPage(pageNumber);
+            _pageInfoNotifier.value = (pageNumber, totalPages);
+            Navigator.of(dialogContext).pop();
+          },
+          onClose: () => Navigator.of(dialogContext).pop(),
         );
       },
     );
@@ -375,18 +357,18 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                     decoration: BoxDecoration(
                       color: (_activeTabState?.isFindBarVisible ?? false)
-                          ? const Color(0xFF1E90FF).withValues(alpha: 0.18)
+                          ? theme.colorScheme.primary.withValues(alpha: 0.18)
                           : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.8),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: const Color(0xFF1E90FF),
+                        color: theme.colorScheme.primary,
                         width: 1.4,
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.search,
                       size: 16,
-                      color: Color(0xFF1E90FF),
+                      color: theme.colorScheme.primary,
                     ),
                   ),
                 ),
@@ -419,7 +401,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                               color: (_tabKeys[tabs[i].path]?.currentState?.hasUnsavedChanges ?? false)
                                   ? Colors.red.shade600
                                   : (i == activeIdx
-                                      ? const Color(0xFF1E90FF)
+                                      ? theme.colorScheme.primary
                                       : theme.colorScheme.onSurfaceVariant),
                             ),
                             const SizedBox(width: 10),
@@ -431,7 +413,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: i == activeIdx ? FontWeight.bold : FontWeight.normal,
-                                  color: i == activeIdx ? const Color(0xFF1E90FF) : null,
+                                  color: i == activeIdx ? theme.colorScheme.primary : null,
                                 ),
                               ),
                             ),
@@ -440,7 +422,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF1E90FF),
+                                  color: theme.colorScheme.primary,
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: const Text(
@@ -459,14 +441,15 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                   ];
                 },
                 child: _buildAppBarPill(
+                  theme: theme,
                   backgroundColor: theme.colorScheme.primaryContainer.withValues(alpha: 0.8),
                   icon: Icons.tab_rounded,
                   label: Text(
                     '${tabs.length}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
-                      color: kPdfOpenedAccentColor,
+                      color: theme.colorScheme.primary,
                     ),
                   ),
                 ),
@@ -478,6 +461,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                 onTap: _openThumbnailsSidebar,
                 borderRadius: BorderRadius.circular(8),
                 child: _buildAppBarPill(
+                  theme: theme,
                   backgroundColor: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.8),
                   icon: Icons.auto_stories_outlined,
                   iconSpacing: 6,
@@ -486,10 +470,10 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                     builder: (context, info, _) {
                       return Text(
                         '${info.$1} / ${info.$2}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
-                          color: kPdfOpenedAccentColor,
+                          color: theme.colorScheme.primary,
                         ),
                       );
                     },
@@ -499,7 +483,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
             ),
           ],
           bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(40),
+            preferredSize: const Size.fromHeight(42),
             child: PdfViewerTabBar(
               tabs: tabs,
               activeIndex: activeIdx,
@@ -540,22 +524,24 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
   }
 
   Widget _buildAppBarPill({
+    required ThemeData theme,
     required Color backgroundColor,
     required IconData icon,
     required Widget label,
     double iconSpacing = 5,
   }) {
+    final primary = theme.colorScheme.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: kPdfOpenedAccentColor, width: 1.4),
+        border: Border.all(color: primary, width: 1.4),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: kPdfOpenedAccentColor),
+          Icon(icon, size: 16, color: primary),
           SizedBox(width: iconSpacing),
           label,
         ],

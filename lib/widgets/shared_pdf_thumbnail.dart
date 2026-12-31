@@ -100,7 +100,8 @@ class _SharedPdfThumbnailState extends State<SharedPdfThumbnail> {
       if (mounted &&
           widget.filePath == requestedPath &&
           widget.lastModifiedMillis == requestedModified &&
-          widget.pageNumber == requestedPage) {
+          widget.pageNumber == requestedPage &&
+          widget.targetWidth == requestedWidth) {
         setState(() {
           _bytes = bytes;
           _isLoading = false;
@@ -111,7 +112,8 @@ class _SharedPdfThumbnailState extends State<SharedPdfThumbnail> {
       if (mounted &&
           widget.filePath == requestedPath &&
           widget.lastModifiedMillis == requestedModified &&
-          widget.pageNumber == requestedPage) {
+          widget.pageNumber == requestedPage &&
+          widget.targetWidth == requestedWidth) {
         setState(() {
           _isLoading = false;
           _hasError = true;
@@ -150,8 +152,6 @@ class _SharedPdfThumbnailState extends State<SharedPdfThumbnail> {
   }
 }
 
-const Color kPdfOpenedAccentColor = Color(0xFF1E90FF);
-
 BorderSide pdfItemCardBorderSide(
   ThemeData theme, {
   required bool isSelected,
@@ -159,11 +159,8 @@ BorderSide pdfItemCardBorderSide(
   required double activeWidth,
   double unselectedAlpha = 0.5,
 }) {
-  if (isSelected) {
+  if (isSelected || isOpen) {
     return BorderSide(color: theme.colorScheme.primary, width: activeWidth);
-  }
-  if (isOpen) {
-    return BorderSide(color: kPdfOpenedAccentColor, width: activeWidth);
   }
   return BorderSide(
     color: theme.colorScheme.outlineVariant.withValues(alpha: unselectedAlpha),
@@ -182,18 +179,19 @@ class PdfOpenedBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 5 : 6,
         vertical: compact ? 1.5 : 2,
       ),
       decoration: BoxDecoration(
-        color: kPdfOpenedAccentColor,
+        color: primary,
         borderRadius: BorderRadius.circular(4),
         boxShadow: withShadow
             ? [
                 BoxShadow(
-                  color: kPdfOpenedAccentColor.withValues(alpha: 0.4),
+                  color: primary.withValues(alpha: 0.4),
                   blurRadius: 4,
                   offset: const Offset(0, 1),
                 ),

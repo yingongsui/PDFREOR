@@ -31,6 +31,7 @@ class PdfScannerService {
   PdfScannerService._internal();
 
   static const _libraryFileName = 'pdf_library.json';
+  static const _cacheFileName = 'pdf_library_cache.json';
   static const int _maxCachedScanFiles = 2000;
   Set<String> _customFolders = {};
   Set<String> _importedFilePaths = {};
@@ -40,6 +41,7 @@ class PdfScannerService {
   String _folderSort = 'nameAsc';
   String _fileSort = 'dateDesc';
   Future<void>? _loadFuture;
+  bool _loadFailed = false;
 
   @visibleForTesting
   void resetForTesting() {
@@ -51,6 +53,7 @@ class PdfScannerService {
     _folderSort = 'nameAsc';
     _fileSort = 'dateDesc';
     _loadFuture = null;
+    _loadFailed = false;
   }
 
   static bool fileListsHaveSameMetadata(
@@ -105,6 +108,10 @@ class PdfScannerService {
     return AppDataDirectory.resolveFile(_libraryFileName);
   }
 
+  Future<File> _getCacheFile() {
+    return AppDataDirectory.resolveFile(_cacheFileName);
+  }
+
   Future<void> _ensureLibraryLoaded() {
     return _loadFuture ??= _loadLibraryFromDisk();
   }
@@ -112,6 +119,7 @@ class PdfScannerService {
   Future<void> _loadLibraryFromDisk() async {
     try {
       final file = await _getLibraryFile();
+      List<dynamic>? legacyCachedFiles;
       if (await file.exists()) {
         final content = await file.readAsString();
         final map = jsonDecode(content) as Map<String, dynamic>;
@@ -137,26 +145,47 @@ class PdfScannerService {
           _fileSort = map['fileSort'] as String;
         }
         if (map['cachedFiles'] is List) {
-          final parsed = <PdfFileInfo>[];
-          final seen = <String>{};
-          for (final raw in (map['cachedFiles'] as List)) {
-            final item = PdfFileInfo.fromJson(raw);
-            if (item != null && seen.add(item.path)) {
-              parsed.add(item);
-            }
-          }
-          _cachedFiles = parsed;
+          legacyCachedFiles = map['cachedFiles'] as List;
         }
       }
-    } catch (_) {}
+      _loadFailed = false;
+
+      final cacheFile = await _getCacheFile();
+      List<dynamic>? rawCachedFiles;
+      if (await cacheFile.exists()) {
+        try {
+          final cacheContent = await cacheFile.readAsString();
+          final decoded = jsonDecode(cacheContent);
+          if (decoded is List) {
+            rawCachedFiles = decoded;
+          }
+        } catch (e) {
+          debugPrint('Error loading pdf library cache: $e');
+        }
+      }
+      rawCachedFiles ??= legacyCachedFiles;
+      if (rawCachedFiles != null) {
+        final parsed = <PdfFileInfo>[];
+        final seen = <String>{};
+        for (final raw in rawCachedFiles) {
+          final item = PdfFileInfo.fromJson(raw);
+          if (item != null && seen.add(item.path)) {
+            parsed.add(item);
+          }
+        }
+        _cachedFiles = parsed;
+      }
+    } catch (e, stack) {
+      _loadFailed = true;
+      _loadFuture = null;
+      debugPrint('Error loading pdf library from disk: $e\n$stack');
+    }
   }
 
   Future<void> _saveLibrary() async {
+    if (_loadFailed) return;
     try {
       final file = await _getLibraryFile();
-      final cappedCache = _cachedFiles.length > _maxCachedScanFiles
-          ? _cachedFiles.sublist(0, _maxCachedScanFiles)
-          : _cachedFiles;
       final data = {
         'customFolders': _customFolders.toList(),
         'importedFilePaths': _importedFilePaths.toList(),
@@ -164,10 +193,27 @@ class PdfScannerService {
         'hiddenFolders': _hiddenFolders.toList(),
         'folderSort': _folderSort,
         'fileSort': _fileSort,
-        'cachedFiles': cappedCache.map((f) => f.toJson()).toList(),
       };
       await AtomicFileStore.writeString(file, jsonEncode(data));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Error saving pdf library: $e');
+    }
+  }
+
+  Future<void> _saveCachedFilesToDisk() async {
+    if (_loadFailed) return;
+    try {
+      final cacheFile = await _getCacheFile();
+      final cappedCache = _cachedFiles.length > _maxCachedScanFiles
+          ? _cachedFiles.sublist(0, _maxCachedScanFiles)
+          : _cachedFiles;
+      await AtomicFileStore.writeString(
+        cacheFile,
+        jsonEncode(cappedCache.map((f) => f.toJson()).toList()),
+      );
+    } catch (e) {
+      debugPrint('Error saving pdf library cache: $e');
+    }
   }
 
   Future<PdfLibrarySnapshot> loadInitialSnapshot() async {
@@ -190,12 +236,7 @@ class PdfScannerService {
       return;
     }
     _cachedFiles = capped;
-    await _saveLibrary();
-  }
-
-  Future<Set<String>> getCollapsedFolders() async {
-    await _ensureLibraryLoaded();
-    return Set.from(_collapsedFolders);
+    await _saveCachedFilesToDisk();
   }
 
   Future<void> setFolderCollapsed(String folderPath, bool isCollapsed) async {
@@ -265,20 +306,10 @@ class PdfScannerService {
     }
   }
 
-  Future<String> getFolderSort() async {
-    await _ensureLibraryLoaded();
-    return _folderSort;
-  }
-
   Future<void> setFolderSort(String sort) async {
     await _ensureLibraryLoaded();
     _folderSort = sort;
     await _saveLibrary();
-  }
-
-  Future<String> getFileSort() async {
-    await _ensureLibraryLoaded();
-    return _fileSort;
   }
 
   Future<void> setFileSort(String sort) async {
@@ -374,9 +405,10 @@ class PdfScannerService {
 
     final rootPaths = directoriesToScan.map((d) => d.path).toList();
     final importedSnapshot = _importedFilePaths.toList();
+    final hiddenSnapshot = _hiddenFolders.toList();
 
     final scanned = await Isolate.run(
-      () => _scanPathsInBackground(rootPaths, importedSnapshot),
+      () => _scanPathsInBackground(rootPaths, importedSnapshot, hiddenSnapshot),
     );
     await updateCachedFiles(scanned);
     return scanned;
@@ -388,9 +420,10 @@ class PdfScannerService {
     await setFolderHidden(directoryPath, false);
     final dir = Directory(directoryPath);
     if (!await dir.exists()) return [];
+    final hiddenSnapshot = _hiddenFolders.toList();
 
     return Isolate.run(
-      () => _scanPathsInBackground([directoryPath], const []),
+      () => _scanPathsInBackground([directoryPath], const [], hiddenSnapshot),
     );
   }
 
@@ -414,7 +447,9 @@ class PdfScannerService {
         }
         return list;
       }
-    } catch (_) {}
+    } catch (e, stack) {
+      debugPrint('Error picking PDF files: $e\n$stack');
+    }
     return [];
   }
 
@@ -423,7 +458,8 @@ class PdfScannerService {
     try {
       final uri = await FilePicker.pickDirectory();
       return directoryUriToPath(uri);
-    } catch (_) {
+    } catch (e, stack) {
+      debugPrint('Error picking directory: $e\n$stack');
       return null;
     }
   }
@@ -447,8 +483,9 @@ class PdfScannerService {
   /// Pure isolate-safe recursive scanner using an O(1) `Queue<Directory>`.
   static List<PdfFileInfo> _scanPathsInBackground(
     List<String> rootPaths,
-    List<String> importedPaths,
-  ) {
+    List<String> importedPaths, [
+    List<String> hiddenFolders = const [],
+  ]) {
     const skipFolders = {
       '.thumbnails',
       '.cache',
@@ -457,17 +494,38 @@ class PdfScannerService {
       '.git',
     };
 
+    final sep = Platform.pathSeparator;
+    final normalizedHidden = [
+      for (final h in hiddenFolders)
+        if (normalizeFolderPath(h) case final nh
+            when nh.isNotEmpty && nh != sep && nh != '/')
+          nh,
+    ];
+
+    bool isHiddenNormalized(String rawPath) {
+      if (normalizedHidden.isEmpty) return false;
+      final candidate = normalizeFolderPath(rawPath);
+      if (candidate.isEmpty) return false;
+      for (final hidden in normalizedHidden) {
+        if (candidate == hidden ||
+            candidate.startsWith('$hidden/') ||
+            candidate.startsWith('$hidden\\')) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     final Map<String, PdfFileInfo> foundFiles = {};
     final Queue<Directory> queue = Queue<Directory>();
 
     for (final root in rootPaths) {
+      if (isHiddenNormalized(root)) continue;
       final d = Directory(root);
       if (d.existsSync()) {
         queue.add(d);
       }
     }
-
-    final sep = Platform.pathSeparator;
 
     while (queue.isNotEmpty) {
       final currentDir = queue.removeFirst();
@@ -489,13 +547,15 @@ class PdfScannerService {
                 }
               }
             } else if (entity is Directory) {
-              bool shouldSkip = false;
-              for (final skip in skipFolders) {
-                if (basename == skip ||
-                    path.endsWith('$sep$skip') ||
-                    path.contains('$sep$skip$sep')) {
-                  shouldSkip = true;
-                  break;
+              bool shouldSkip = isHiddenNormalized(path);
+              if (!shouldSkip) {
+                for (final skip in skipFolders) {
+                  if (basename == skip ||
+                      path.endsWith('$sep$skip') ||
+                      path.contains('$sep$skip$sep')) {
+                    shouldSkip = true;
+                    break;
+                  }
                 }
               }
               if (!shouldSkip) {
@@ -508,6 +568,7 @@ class PdfScannerService {
     }
 
     for (final filePath in importedPaths) {
+      if (isHiddenNormalized(filePath)) continue;
       if (!foundFiles.containsKey(filePath)) {
         try {
           final file = File(filePath);

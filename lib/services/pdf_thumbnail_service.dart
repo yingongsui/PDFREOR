@@ -9,8 +9,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart' as pdfrx;
 import 'atomic_file_store.dart';
 
-typedef VoidCallbackWithPath = void Function(String filePath);
-
 class _PdfDocSession {
   final String filePath;
   Future<pdfrx.PdfDocument>? _docFuture;
@@ -18,7 +16,7 @@ class _PdfDocSession {
   Timer? _idleTimer;
   int _activeTasks = 0;
   bool _disposed = false;
-  final VoidCallbackWithPath onIdleTimeout;
+  final void Function(String filePath) onIdleTimeout;
 
   _PdfDocSession(this.filePath, {required this.onIdleTimeout});
 
@@ -327,7 +325,11 @@ class PdfThumbnailService {
           if (_isEpochCurrent(filePath, pathEpoch, globalEpoch)) {
             _putInMemory(memKey, bytes);
             unawaited(
-              AtomicFileStore.writeBytes(cacheFile, bytes)
+              AtomicFileStore.writeBytes(
+                cacheFile,
+                bytes,
+                shouldWrite: () => _isEpochCurrent(filePath, pathEpoch, globalEpoch),
+              )
                   .then((_) => _scheduleDiskPrune())
                   .catchError((_) {}),
             );

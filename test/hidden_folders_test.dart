@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfreor/screens/home/home_dialogs.dart';
@@ -106,5 +107,54 @@ void main() {
       PdfScannerService.isFolderOrSubfolderHidden(r'C:\Docs\Private\Tax', hidden),
       isTrue,
     );
+  });
+
+  test('macOS entitlements include user-selected read-write access for file_picker', () {
+    for (final path in const [
+      'macos/Runner/DebugProfile.entitlements',
+      'macos/Runner/Release.entitlements',
+    ]) {
+      final content = File(path).readAsStringSync();
+      expect(
+        content.contains('com.apple.security.files.user-selected.read-write'),
+        isTrue,
+        reason: '$path must declare user-selected read-write entitlement for Add Folder/Files',
+      );
+    }
+  });
+
+  testWidgets('showAddPdfOptionsSheet opens desktop Dialog and dispatches actions', (
+    tester,
+  ) async {
+    bool addedFiles = false;
+    bool addedFolder = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () => showAddPdfOptionsSheet(
+                context,
+                onAddFiles: () => addedFiles = true,
+                onAddFolder: () => addedFolder = true,
+              ),
+              child: const Text('Add'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.text('Add to Library'), findsOneWidget);
+
+    await tester.tap(find.text('Add Folder'));
+    await tester.pumpAndSettle();
+    expect(addedFolder, isTrue);
+    expect(addedFiles, isFalse);
   });
 }

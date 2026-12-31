@@ -30,104 +30,97 @@ void _showContextMenuSheet(
   required List<_ContextMenuAction> actions,
 }) {
   final theme = Theme.of(context);
-  showModalBottomSheet(
+  showDialog<void>(
     context: context,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (sheetContext) {
-      return SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SheetDragHandle(margin: EdgeInsets.only(top: 12, bottom: 8)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(10),
+    builder: (dialogContext) {
+      return Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          ),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 10, 10),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          headerIcon,
+                          color: theme.colorScheme.primary,
+                          size: 20,
+                        ),
                       ),
-                      child: Icon(
-                        headerIcon,
-                        color: theme.colorScheme.primary,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: theme.colorScheme.onSurfaceVariant,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        tooltip: 'Close',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Divider(height: 1),
-              for (final action in actions)
-                ListTile(
-                  leading: Icon(action.icon),
-                  title: Text(action.title),
-                  subtitle: action.subtitle != null ? Text(action.subtitle!) : null,
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    action.onTap();
-                  },
-                ),
-              const SizedBox(height: 8),
-            ],
+                const Divider(height: 1),
+                const SizedBox(height: 4),
+                for (final action in actions)
+                  ListTile(
+                    leading: Icon(action.icon, size: 20),
+                    title: Text(action.title, style: const TextStyle(fontSize: 14)),
+                    subtitle: action.subtitle != null
+                        ? Text(action.subtitle!, style: const TextStyle(fontSize: 12))
+                        : null,
+                    onTap: () {
+                      Navigator.pop(dialogContext);
+                      action.onTap();
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
       );
     },
   );
-}
-
-class SheetDragHandle extends StatelessWidget {
-  final EdgeInsetsGeometry margin;
-
-  const SheetDragHandle({
-    super.key,
-    this.margin = const EdgeInsets.only(bottom: 16),
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Container(
-        width: 36,
-        height: 4,
-        margin: margin,
-        decoration: BoxDecoration(
-          color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(2),
-        ),
-      ),
-    );
-  }
 }
 
 Future<String?> showRenamePdfDialog(
@@ -149,54 +142,100 @@ void showAddPdfOptionsSheet(
   required VoidCallback onAddFiles,
   required VoidCallback onAddFolder,
 }) {
-  showModalBottomSheet(
+  showDialog<void>(
     context: context,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (sheetContext) {
-      final theme = Theme.of(sheetContext);
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SheetDragHandle(),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(10),
+    builder: (dialogContext) {
+      final theme = Theme.of(dialogContext);
+      return Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          ),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 10, 10),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.add_rounded,
+                          color: theme.colorScheme.primary,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Add to Library',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        tooltip: 'Close',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                      ),
+                    ],
                   ),
-                  child: Icon(Icons.note_add_rounded, color: theme.colorScheme.primary),
                 ),
-                title: const Text('Add PDF Files'),
-                subtitle: const Text('Pick one or more PDF files to add to library'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  onAddFiles();
-                },
-              ),
-              const SizedBox(height: 6),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(10),
+                const Divider(height: 1),
+                const SizedBox(height: 4),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.note_add_rounded, color: theme.colorScheme.primary),
                   ),
-                  child: Icon(Icons.create_new_folder_rounded, color: theme.colorScheme.secondary),
+                  title: const Text('Add PDF Files'),
+                  subtitle: const Text('Pick one or more PDF files to add to library'),
+                  onTap: () {
+                    Navigator.pop(dialogContext);
+                    onAddFiles();
+                  },
                 ),
-                title: const Text('Add Folder'),
-                subtitle: const Text('Scan and add all PDFs from a selected folder'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  onAddFolder();
-                },
-              ),
-            ],
+                const SizedBox(height: 4),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.create_new_folder_rounded,
+                      color: theme.colorScheme.secondary,
+                    ),
+                  ),
+                  title: const Text('Add Folder'),
+                  subtitle: const Text('Scan and add all PDFs from a selected folder'),
+                  onTap: () {
+                    Navigator.pop(dialogContext);
+                    onAddFolder();
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       );

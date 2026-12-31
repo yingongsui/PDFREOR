@@ -2,7 +2,34 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import '../../services/editor_settings_service.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/side_sheet.dart';
 import 'settings_widgets.dart';
+
+class _LatexFormulaText extends StatelessWidget {
+  final String operatorTex;
+  final double fontSize;
+
+  const _LatexFormulaText({
+    required this.operatorTex,
+    required this.fontSize,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Math.tex(
+      operatorTex,
+      textStyle: TextStyle(
+        fontSize: fontSize,
+        color: Theme.of(context).colorScheme.onSurface,
+      ),
+      mathStyle: MathStyle.display,
+      onErrorFallback: (_) => Text(
+        operatorTex,
+        style: const TextStyle(fontSize: 12),
+      ),
+    );
+  }
+}
 
 class LatexOperatorsCard extends StatelessWidget {
   final EditorSettings editorSettings;
@@ -21,135 +48,171 @@ class LatexOperatorsCard extends StatelessWidget {
     );
     if (added == null || added.isEmpty) return;
     final current = List<String>.from(editorSettings.latexQuickOperators);
-    if (!current.contains(added)) {
-      current.add(added);
-      await onSettingsUpdated(
-        editorSettings.copyWith(latexQuickOperators: current),
-      );
+    if (current.contains(added)) {
+      if (context.mounted) {
+        AppToast.show(
+          context,
+          'Operator already exists',
+          icon: Icons.info_outline_rounded,
+        );
+      }
+      return;
     }
+    current.add(added);
+    await onSettingsUpdated(
+      editorSettings.copyWith(latexQuickOperators: current),
+    );
+  }
+
+  Future<void> _showEditOperatorDialog(BuildContext context, int index) async {
+    final operators = editorSettings.latexQuickOperators;
+    if (index < 0 || index >= operators.length) return;
+    final original = operators[index];
+    final edited = await showDialog<String>(
+      context: context,
+      builder: (_) => AddOperatorDialog(initialText: original),
+    );
+    if (edited == null || edited.isEmpty || edited == original) return;
+    final current = List<String>.from(operators);
+    if (current.contains(edited)) {
+      if (context.mounted) {
+        AppToast.show(
+          context,
+          'Operator already exists',
+          icon: Icons.info_outline_rounded,
+        );
+      }
+      return;
+    }
+    current[index] = edited;
+    await onSettingsUpdated(
+      editorSettings.copyWith(latexQuickOperators: current),
+    );
   }
 
   Future<void> _showReorderOperatorsSheet(BuildContext context) async {
     final theme = Theme.of(context);
     final reorderedList = List<String>.from(editorSettings.latexQuickOperators);
+    var changed = false;
 
-    await showModalBottomSheet<void>(
+    await showRightSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      barrierLabel: 'Close Reorder Operators',
       builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            return SafeArea(
-              child: Container(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.75,
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Row(
-                        children: [
-                          Icon(Icons.swap_vert_rounded, color: theme.colorScheme.primary),
-                          const SizedBox(width: 10),
-                          const Text(
-                            'Reorder Operators',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        return RightSideSheetPanel(
+          icon: Icons.swap_vert_rounded,
+          title: 'Reorder Operators',
+          maxWidth: 460.0,
+          onClose: () => Navigator.of(ctx).pop(),
+          child: StatefulBuilder(
+            builder: (context, setSheetState) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Drag the handle on the right to reorder formula shortcuts',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                          const Spacer(),
-                          SettingsActionButton(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            icon: Icons.check_rounded,
-                            label: 'Done',
-                            variant: SettingsActionVariant.primary,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Drag the handle on the right to reorder formula shortcuts',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        SettingsActionButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: Icons.check_rounded,
+                          label: 'Done',
+                          variant: SettingsActionVariant.primary,
+                        ),
+                      ],
                     ),
-                    const Divider(),
-                    Expanded(
-                      child: ReorderableListView.builder(
-                        itemCount: reorderedList.length,
-                        onReorderItem: (oldIndex, newIndex) {
-                          setSheetState(() {
-                            final item = reorderedList.removeAt(oldIndex);
-                            reorderedList.insert(newIndex, item);
-                          });
-                        },
-                        itemBuilder: (context, index) {
-                          final op = reorderedList[index];
-                          return ListTile(
-                            key: ValueKey('op_reorder_$op'),
-                            leading: Container(
-                              width: 52,
-                              height: 44,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: ReorderableListView.builder(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      itemCount: reorderedList.length,
+                      onReorderItem: (oldIndex, newIndex) {
+                        setSheetState(() {
+                          final item = reorderedList.removeAt(oldIndex);
+                          reorderedList.insert(newIndex, item);
+                          changed = true;
+                        });
+                      },
+                      itemBuilder: (context, index) {
+                        final op = reorderedList[index];
+                        return ListTile(
+                          key: ValueKey('op_reorder_$op'),
+                          leading: Container(
+                            width: 52,
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            child: _LatexFormulaText(operatorTex: op, fontSize: 14),
+                          ),
+                          title: Text(
+                            op,
+                            style: TextStyle(
+                              fontFamily: AppFontFamily.monospace.fontFamily,
+                              fontFamilyFallback: AppFontFamily.monospace.fontFamilyFallback,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Delete',
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 20,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                                onPressed: () {
+                                  setSheetState(() {
+                                    reorderedList.removeAt(index);
+                                    changed = true;
+                                  });
+                                },
+                              ),
+                              ReorderableDragStartListener(
+                                index: index,
+                                child: const Padding(
+                                  padding: EdgeInsets.all(8.0),
+                                  child: Icon(Icons.drag_handle_rounded, color: Colors.grey),
                                 ),
                               ),
-                              child: Math.tex(
-                                op,
-                                textStyle: TextStyle(
-                                  fontSize: 14,
-                                  color: theme.colorScheme.onSurface,
-                                ),
-                                mathStyle: MathStyle.display,
-                                onErrorFallback: (_) => Text(op, style: const TextStyle(fontSize: 12)),
-                              ),
-                            ),
-                            title: Text(
-                              op,
-                              style: TextStyle(
-                                fontFamily: AppFontFamily.monospace.fontFamily,
-                                fontFamilyFallback: AppFontFamily.monospace.fontFamilyFallback,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            trailing: ReorderableDragStartListener(
-                              index: index,
-                              child: const Padding(
-                                padding: EdgeInsets.all(8.0),
-                                child: Icon(Icons.drag_handle_rounded, color: Colors.grey),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
-                  ],
-                ),
-              ),
-            );
-          },
+                  ),
+                ],
+              );
+            },
+          ),
         );
       },
     );
 
-    await onSettingsUpdated(
-      editorSettings.copyWith(latexQuickOperators: reorderedList),
-    );
+    if (changed) {
+      await onSettingsUpdated(
+        editorSettings.copyWith(latexQuickOperators: reorderedList),
+      );
+    }
   }
 
   @override
@@ -185,59 +248,52 @@ class LatexOperatorsCard extends StatelessWidget {
                     },
                     builder: (context, candidateData, rejectedData) {
                       final isTargeted = candidateData.isNotEmpty;
-                      final chipWidget = Container(
-                        constraints: const BoxConstraints(minHeight: 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: theme.colorScheme.outlineVariant,
+                      final chipWidget = InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _showEditOperatorDialog(context, i),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant,
+                            ),
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.drag_indicator_rounded,
-                              size: 14,
-                              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                            ),
-                            const SizedBox(width: 6),
-                            Math.tex(
-                              operators[i],
-                              textStyle: TextStyle(
-                                fontSize: 13,
-                                color: theme.colorScheme.onSurface,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.drag_indicator_rounded,
+                                size: 14,
+                                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                               ),
-                              mathStyle: MathStyle.display,
-                              onErrorFallback: (_) => Text(
-                                operators[i],
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Tooltip(
-                              message: 'Delete',
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(12),
-                                onTap: () async {
-                                  final updatedList = List<String>.from(operators)..removeAt(i);
-                                  await onSettingsUpdated(
-                                    editorSettings.copyWith(latexQuickOperators: updatedList),
-                                  );
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.all(2),
-                                  child: Icon(
-                                    Icons.close_rounded,
-                                    size: 14,
-                                    color: theme.colorScheme.onSurfaceVariant,
+                              const SizedBox(width: 6),
+                              _LatexFormulaText(operatorTex: operators[i], fontSize: 13),
+                              const SizedBox(width: 6),
+                              Tooltip(
+                                message: 'Delete',
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () async {
+                                    final updatedList = List<String>.from(operators)..removeAt(i);
+                                    await onSettingsUpdated(
+                                      editorSettings.copyWith(latexQuickOperators: updatedList),
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(2),
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 14,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       );
 
@@ -259,12 +315,7 @@ class LatexOperatorsCard extends StatelessWidget {
                                 BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 3)),
                               ],
                             ),
-                            child: Math.tex(
-                              operators[i],
-                              textStyle: TextStyle(fontSize: 14, color: theme.colorScheme.onSurface),
-                              mathStyle: MathStyle.display,
-                              onErrorFallback: (_) => Text(operators[i]),
-                            ),
+                            child: _LatexFormulaText(operatorTex: operators[i], fontSize: 14),
                           ),
                         ),
                         childWhenDragging: Opacity(opacity: 0.25, child: chipWidget),
@@ -334,14 +385,24 @@ class LatexOperatorsCard extends StatelessWidget {
 }
 
 class AddOperatorDialog extends StatefulWidget {
-  const AddOperatorDialog({super.key});
+  final String? initialText;
+
+  const AddOperatorDialog({super.key, this.initialText});
 
   @override
   State<AddOperatorDialog> createState() => _AddOperatorDialogState();
 }
 
 class _AddOperatorDialogState extends State<AddOperatorDialog> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller;
+
+  bool get _isEditing => widget.initialText != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText ?? '');
+  }
 
   @override
   void dispose() {
@@ -357,21 +418,26 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
         children: [
           Icon(Icons.functions_rounded, color: theme.colorScheme.primary),
           const SizedBox(width: 8),
-          const Text('Add Math Operator'),
+          Text(_isEditing ? 'Edit Math Operator' : 'Add Math Operator'),
         ],
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Enter a LaTeX operator or formula snippet to add to the quick bar:',
-            style: TextStyle(fontSize: 13),
+          Text(
+            _isEditing
+                ? 'Update the LaTeX operator or formula snippet:'
+                : 'Enter a LaTeX operator or formula snippet to add to the quick bar:',
+            style: const TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _controller,
             autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            textCapitalization: TextCapitalization.none,
             style: TextStyle(
               fontFamily: AppFontFamily.monospace.fontFamily,
               fontFamilyFallback: AppFontFamily.monospace.fontFamilyFallback,
@@ -397,17 +463,38 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
                   border: Border.all(color: theme.colorScheme.outlineVariant),
                 ),
                 alignment: Alignment.center,
-                child: Math.tex(
-                  text.isEmpty ? r'\dots' : text,
-                  textStyle: const TextStyle(fontSize: 16),
-                  mathStyle: MathStyle.display,
-                  onErrorFallback: (err) => Text(
-                    'Invalid: ${err.message}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.redAccent, fontSize: 11),
-                  ),
-                ),
+                child: text.isEmpty
+                    ? Text(
+                        'Preview',
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      )
+                    : Math.tex(
+                        text,
+                        textStyle: const TextStyle(fontSize: 16),
+                        mathStyle: MathStyle.display,
+                        onErrorFallback: (_) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 14,
+                              color: Colors.amber.shade700,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Incomplete syntax (snippet still allowed)',
+                              style: TextStyle(
+                                color: Colors.amber.shade700,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
               );
             },
           ),
@@ -424,7 +511,7 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
             final text = value.text.trim();
             return FilledButton(
               onPressed: text.isEmpty ? null : () => Navigator.pop(context, text),
-              child: const Text('Add'),
+              child: Text(_isEditing ? 'Save' : 'Add'),
             );
           },
         ),

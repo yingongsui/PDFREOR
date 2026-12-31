@@ -38,8 +38,17 @@ class AtomicFileStore {
   }
 
   /// Atomically writes [bytes] to [targetFile] via a flushed sibling temporary file.
-  static Future<void> writeBytes(File targetFile, List<int> bytes) {
-    return enqueueWrite(targetFile, () => _writeBytesInternal(targetFile, bytes));
+  /// When [shouldWrite] is provided, it is evaluated inside the serialized queue
+  /// immediately before creating the temp file so stale background writes can bail out.
+  static Future<void> writeBytes(
+    File targetFile,
+    List<int> bytes, {
+    bool Function()? shouldWrite,
+  }) {
+    return enqueueWrite(targetFile, () async {
+      if (shouldWrite != null && !shouldWrite()) return;
+      await _writeBytesInternal(targetFile, bytes);
+    });
   }
 
   static Future<void> _writeBytesInternal(File targetFile, List<int> bytes) async {
@@ -63,8 +72,7 @@ class AtomicFileStore {
       try {
         await tempFile.rename(targetFile.path);
       } on FileSystemException {
-        // Fallback for filesystems (e.g., certain Android SD card FUSE mounts)
-        // that disallow rename over an existing file
+        // Fallback for filesystems that disallow rename over an existing file
         await tempFile.copy(targetFile.path);
         if (await tempFile.exists()) {
           await tempFile.delete();

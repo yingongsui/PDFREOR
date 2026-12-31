@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'home_dialogs.dart';
+import '../../widgets/side_sheet.dart';
+import '../settings/settings_widgets.dart';
 import 'home_models.dart';
 
 class _SortOption<T> {
@@ -30,159 +31,179 @@ const List<_SortOption<SortType>> _fileSortOptions = [
   _SortOption(SortType.sizeAsc, 'Size: Smallest First', Icons.data_usage_rounded),
 ];
 
-void showHomeSortOptionsSheet(
+Future<void> showHomeSortOptionsSheet(
   BuildContext context, {
   required FolderSortType initialFolderSort,
   required SortType initialFileSort,
   required ValueChanged<FolderSortType> onFolderSortChanged,
   required ValueChanged<SortType> onFileSortChanged,
 }) {
-  final theme = Theme.of(context);
   var currentFolderSort = initialFolderSort;
   var currentFileSort = initialFileSort;
 
-  showModalBottomSheet(
+  return showRightSideSheet<void>(
     context: context,
-    isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
+    barrierLabel: 'Close Sort Options',
     builder: (sheetContext) {
-      return StatefulBuilder(
-        builder: (context, setSheetState) {
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SheetDragHandle(),
-                  Row(
-                    children: [
-                      Icon(Icons.tune_rounded, color: theme.colorScheme.primary, size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Sort Options',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  _buildSortSectionHeader(
-                    icon: Icons.folder_rounded,
-                    title: 'FOLDER SORTING',
-                    theme: theme,
-                  ),
-                  const SizedBox(height: 8),
-                  _buildSortChipGroup<FolderSortType>(
+      return RightSideSheetPanel(
+        icon: Icons.tune_rounded,
+        title: 'Sort Options',
+        maxWidth: 460.0,
+        onClose: () => Navigator.of(sheetContext).pop(),
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            return ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              children: [
+                const SettingsSectionHeader(
+                  title: 'Folder Sorting',
+                  icon: Icons.folder_rounded,
+                ),
+                const SizedBox(height: 8),
+                SettingsCard(
+                  padding: const EdgeInsets.all(12),
+                  child: _SortOptionGrid<FolderSortType>(
                     options: _folderSortOptions,
                     current: currentFolderSort,
-                    theme: theme,
                     onSelected: (val) {
                       currentFolderSort = val;
                       onFolderSortChanged(val);
                       setSheetState(() {});
                     },
                   ),
-                  const SizedBox(height: 20),
-                  _buildSortSectionHeader(
-                    icon: Icons.description_rounded,
-                    title: 'FILE SORTING',
-                    theme: theme,
-                  ),
-                  const SizedBox(height: 8),
-                  _buildSortChipGroup<SortType>(
+                ),
+                const SizedBox(height: 20),
+                const SettingsSectionHeader(
+                  title: 'File Sorting',
+                  icon: Icons.description_rounded,
+                ),
+                const SizedBox(height: 8),
+                SettingsCard(
+                  padding: const EdgeInsets.all(12),
+                  child: _SortOptionGrid<SortType>(
                     options: _fileSortOptions,
                     current: currentFileSort,
-                    theme: theme,
                     onSelected: (val) {
                       currentFileSort = val;
                       onFileSortChanged(val);
                       setSheetState(() {});
                     },
                   ),
-                  const SizedBox(height: 12),
-                ],
-              ),
-            ),
-          );
-        },
+                ),
+                const SizedBox(height: 16),
+              ],
+            );
+          },
+        ),
       );
     },
   );
 }
 
-Widget _buildSortSectionHeader({
-  required IconData icon,
-  required String title,
-  required ThemeData theme,
-}) {
-  return Row(
-    children: [
-      Icon(icon, size: 16, color: theme.colorScheme.primary),
-      const SizedBox(width: 6),
-      Text(
-        title,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.8,
-          color: theme.colorScheme.primary,
-        ),
-      ),
-    ],
-  );
-}
+class _SortOptionGrid<T> extends StatelessWidget {
+  final List<_SortOption<T>> options;
+  final T current;
+  final ValueChanged<T> onSelected;
 
-Widget _buildSortChipGroup<T>({
-  required List<_SortOption<T>> options,
-  required T current,
-  required ValueChanged<T> onSelected,
-  required ThemeData theme,
-}) {
-  return Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final option in options)
-        _buildSortChip<T>(
-          current: current,
-          target: option.value,
-          label: option.label,
-          icon: option.icon,
-          onSelected: onSelected,
-          theme: theme,
-        ),
-    ],
-  );
-}
+  const _SortOptionGrid({
+    required this.options,
+    required this.current,
+    required this.onSelected,
+  });
 
-Widget _buildSortChip<T>({
-  required T current,
-  required T target,
-  required String label,
-  required IconData icon,
-  required ValueChanged<T> onSelected,
-  required ThemeData theme,
-}) {
-  final isSelected = current == target;
-  return ChoiceChip(
-    selected: isSelected,
-    avatar: Icon(
-      icon,
-      size: 16,
-      color: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant,
-    ),
-    label: Text(label),
-    labelStyle: TextStyle(
-      fontSize: 12,
-      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-      color: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
-    ),
-    selectedColor: theme.colorScheme.primary,
-    onSelected: (_) => onSelected(target),
-  );
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = 8.0;
+        final twoColumns = constraints.maxWidth >= 300;
+        final itemWidth = twoColumns
+            ? (constraints.maxWidth - spacing) / 2
+            : constraints.maxWidth;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final option in options)
+              SizedBox(
+                width: itemWidth,
+                child: Builder(
+                  builder: (_) {
+                    final isSelected = current == option.value;
+                    final fgColor = isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurface;
+                    final iconColor = isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOut,
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? colorScheme.primary.withValues(alpha: isDark ? 0.18 : 0.10)
+                            : colorScheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? colorScheme.primary
+                              : colorScheme.outlineVariant.withValues(alpha: 0.55),
+                          width: isSelected ? 1.6 : 1.0,
+                        ),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => onSelected(option.value),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: iconColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(option.icon, size: 15, color: iconColor),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    option.label,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                      color: fgColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
 }

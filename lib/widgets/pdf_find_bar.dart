@@ -97,10 +97,10 @@ class _PdfFindBarState extends State<PdfFindBar> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.search,
                 size: 18,
-                color: Color(0xFF1E90FF),
+                color: theme.colorScheme.primary,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -144,12 +144,12 @@ class _PdfFindBarState extends State<PdfFindBar> {
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                     decoration: BoxDecoration(
                       color: widget.matchCase
-                          ? const Color(0xFF1E90FF).withValues(alpha: 0.16)
+                          ? theme.colorScheme.primary.withValues(alpha: 0.16)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: widget.matchCase
-                            ? const Color(0xFF1E90FF)
+                            ? theme.colorScheme.primary
                             : Colors.transparent,
                       ),
                     ),
@@ -159,7 +159,7 @@ class _PdfFindBarState extends State<PdfFindBar> {
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: widget.matchCase
-                            ? const Color(0xFF1E90FF)
+                            ? theme.colorScheme.primary
                             : theme.colorScheme.onSurfaceVariant,
                       ),
                     ),

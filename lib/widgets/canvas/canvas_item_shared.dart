@@ -5,6 +5,10 @@ import 'package:flutter/rendering.dart';
 /// TapRegion group id shared by editable elements and the top property bar.
 const String kEditableElementRegionGroup = 'EditableElementRegionGroup';
 
+double canvasScaleFromController(TransformationController? tc) {
+  return (tc?.value.getMaxScaleOnAxis() ?? 1.0).clamp(0.2, 5.0);
+}
+
 /// A Stack that does not reject hit-testing based on its own box size.
 /// Required both for document-space overlays (where pages extend far beyond
 /// viewport dimensions) and for item stacks with handles extending outside bounds.
@@ -101,7 +105,7 @@ class CanvasDragHandle extends StatelessWidget {
             color: Colors.white,
             shape: BoxShape.circle,
             border: Border.all(
-              color: const Color(0xFF1E90FF),
+              color: Theme.of(context).colorScheme.primary,
               width: math.max(1.5, borderWidth),
             ),
             boxShadow: const [

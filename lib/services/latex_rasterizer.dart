@@ -192,8 +192,10 @@ class LatexRasterizer {
                 byteData.lengthInBytes,
               ),
             );
-            final hasColorCommand =
-                latex.contains(r'\color') || latex.contains(r'\textcolor');
+            final hasColorCommand = latex.contains(r'\color') ||
+                latex.contains(r'\textcolor') ||
+                latex.contains(r'\colorbox') ||
+                latex.contains(r'\fcolorbox');
             return await _encodeCompactLatexPngAsync(
               rawRgba: rawBytes,
               width: image.width,

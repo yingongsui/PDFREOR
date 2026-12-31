@@ -16,6 +16,18 @@ import 'export/pdf_export_worker.dart';
 import 'latex_rasterizer.dart';
 import 'pdf_image_optimizer.dart';
 
+class PdfExportResult {
+  final Uint8List pdfBytes;
+  final Uint8List? cleanBaseBytes;
+  final PersistedAnnotationsBundle? bundle;
+
+  const PdfExportResult({
+    required this.pdfBytes,
+    this.cleanBaseBytes,
+    this.bundle,
+  });
+}
+
 class PdfInspectResult {
   final bool hasEditablePayload;
   final PersistedAnnotationsBundle? bundle;
@@ -63,6 +75,40 @@ class PdfExportService {
     List<Rect>? pageDocBounds,
     List<Size>? pdfPageSizes,
     bool embedEditableData = false,
+    bool forceCompactBase = false,
+  }) async {
+    final result = await buildExportResult(
+      baseBytes: baseBytes,
+      drawingController: drawingController,
+      viewportWidth: viewportWidth,
+      textBoxFont: textBoxFont,
+      deletedZeroIndexedPages: deletedZeroIndexedPages,
+      addedPagesCount: addedPagesCount,
+      pageSpacing: pageSpacing,
+      pageDocBounds: pageDocBounds,
+      pdfPageSizes: pdfPageSizes,
+      embedEditableData: embedEditableData,
+      forceCompactBase: forceCompactBase,
+    );
+    return result.pdfBytes;
+  }
+
+  /// Same as [buildExportBytes], optionally returning the emitted editable bundle
+  /// and clean pre-annotation base bytes directly from the worker isolate so callers
+  /// skip a redundant post-save PDF re-parse.
+  static Future<PdfExportResult> buildExportResult({
+    required Uint8List baseBytes,
+    required DrawingController drawingController,
+    required double viewportWidth,
+    required AppFontFamily textBoxFont,
+    List<int> deletedZeroIndexedPages = const [],
+    int addedPagesCount = 0,
+    double pageSpacing = 4.0,
+    List<Rect>? pageDocBounds,
+    List<Size>? pdfPageSizes,
+    bool embedEditableData = false,
+    bool returnCleanBaseBytes = false,
+    bool forceCompactBase = false,
   }) async {
     final hasLatex = drawingController.textBoxes.any(
       (tb) => tb.isLatex && tb.text.trim().isNotEmpty,
@@ -246,6 +292,8 @@ class PdfExportService {
       preRasterizedFallbacks: preRasterizedFallbacks,
       optimizedImages: optimizedImages,
       embedEditableData: embedEditableData,
+      returnCleanBaseBytes: returnCleanBaseBytes,
+      forceCompactBase: forceCompactBase,
     );
 
     var workerResult = await Isolate.run(() => runPdfExportWorker(payload));
@@ -262,7 +310,11 @@ class PdfExportService {
       workerResult = await Isolate.run(() => runPdfExportWorker(payload));
     }
 
-    return workerResult.pdfBytes ?? Uint8List(0);
+    return PdfExportResult(
+      pdfBytes: workerResult.pdfBytes ?? Uint8List(0),
+      cleanBaseBytes: workerResult.cleanBaseBytes,
+      bundle: workerResult.bundle,
+    );
   }
 
   static Future<RasterizedBitmapDto?> _rasterizeFallbackText(FallbackRequest req) async {
@@ -330,7 +382,171 @@ class PdfExportService {
     return null;
   }
 
-  /// Builds exported PDF bytes and atomically writes them to [file].
+  // Uncompressed stream-dictionary markers guaranteed outside PDF 1.5 /ObjStm:
+  // - 'application#2Fgzip': written on EmbeddedFile stream (/Subtype /application#2Fgzip)
+  // - 'PdfreorAnnV1': written on annotated page content streams (/PdfreorAnnV1 1)
+  // - 'pdfreor_annotations_v1': written on Filespec when /ObjStm is not used
+  static final List<Uint8List> _editableCandidateMarkers = [
+    Uint8List.fromList('application#2Fgzip'.codeUnits),
+    Uint8List.fromList(kPdfreorStreamMarkerKey.codeUnits),
+    Uint8List.fromList('pdfreor_annotations_v1'.codeUnits),
+  ];
+  static final int _maxEditableMarkerLength = _editableCandidateMarkers
+      .map((m) => m.length)
+      .reduce(math.max);
+
+  static bool _containsPattern(Uint8List haystack, int length, Uint8List needle) {
+    final nLen = needle.length;
+    if (nLen == 0 || length < nLen) return false;
+    final first = needle[0];
+    final last = needle[nLen - 1];
+    final limit = length - nLen;
+    int i = haystack.indexOf(first, 0);
+    while (i != -1 && i <= limit) {
+      if (haystack[i + nLen - 1] == last) {
+        bool match = true;
+        for (int j = 1; j < nLen - 1; j++) {
+          if (haystack[i + j] != needle[j]) {
+            match = false;
+            break;
+          }
+        }
+        if (match) return true;
+      }
+      i = haystack.indexOf(first, i + 1);
+    }
+    return false;
+  }
+
+  static bool _containsAnyEditableMarker(Uint8List bytes, int length) {
+    for (final marker in _editableCandidateMarkers) {
+      if (_containsPattern(bytes, length, marker)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Streams through [file] using a fixed-size buffer (1 MB default) to check
+  /// whether it contains any PDFREOR editable stream/attachment marker without
+  /// loading multi-hundred-MB PDFs into memory. Checks the tail chunk first so
+  /// recently saved Advanced PDFs match immediately.
+  @visibleForTesting
+  static bool fileContainsEditableMarkerSync(
+    File file, {
+    int chunkSize = 1024 * 1024,
+  }) {
+    final raf = file.openSync(mode: FileMode.read);
+    try {
+      final fileLen = raf.lengthSync();
+      if (fileLen == 0) return false;
+
+      final overlap = _maxEditableMarkerLength;
+      final effectiveChunk = math.max(chunkSize, overlap * 2);
+      final buffer = Uint8List(effectiveChunk + overlap);
+
+      // Fast path: check the trailing chunk first for incremental Advanced saves.
+      if (fileLen > effectiveChunk) {
+        final tailStart = fileLen - effectiveChunk;
+        raf.setPositionSync(tailStart);
+        final tailRead = raf.readIntoSync(buffer, 0, effectiveChunk);
+        if (tailRead > 0 && _containsAnyEditableMarker(buffer, tailRead)) {
+          return true;
+        }
+        raf.setPositionSync(0);
+      }
+
+      int scannedUpTo = 0;
+      final scanLimit =
+          fileLen > effectiveChunk ? fileLen - effectiveChunk + overlap : fileLen;
+      int carry = 0;
+
+      while (scannedUpTo < scanLimit) {
+        final remaining = scanLimit - scannedUpTo;
+        final toRead = math.min(effectiveChunk, remaining);
+        final bytesRead = raf.readIntoSync(buffer, carry, carry + toRead);
+        if (bytesRead <= 0) break;
+        scannedUpTo += bytesRead;
+        final total = carry + bytesRead;
+        if (_containsAnyEditableMarker(buffer, total)) {
+          return true;
+        }
+        if (bytesRead < toRead) break;
+        carry = math.min(overlap - 1, total);
+        buffer.setRange(0, carry, buffer, total - carry);
+      }
+      return false;
+    } finally {
+      raf.closeSync();
+    }
+  }
+
+  static PdfInspectResult _inspectPdfBytesSync(
+    Uint8List fileBytes, {
+    required bool prepareCleanBaseForEditable,
+  }) {
+    sf.PdfDocument? doc;
+    try {
+      doc = sf.PdfDocument(inputBytes: fileBytes);
+      final gzBytes =
+          PdfEditableLayerHelper.extractAnnotationAttachmentBytes(doc);
+      if (gzBytes == null) {
+        return const PdfInspectResult(hasEditablePayload: false);
+      }
+      final bundle = AnnotationPersistenceCodec.decodeGzip(gzBytes);
+      if (bundle == null || bundle.pageCount != doc.pages.count) {
+        return const PdfInspectResult(hasEditablePayload: false);
+      }
+
+      Uint8List? cleanBaseBytes;
+      if (prepareCleanBaseForEditable) {
+        final stripped = PdfEditableLayerHelper.stripAnnotationStreams(doc);
+        final removed = PdfEditableLayerHelper.removeAnnotationAttachments(doc);
+        if (stripped || removed) {
+          geom.configureInMemoryCleanSaveStructure(doc);
+          cleanBaseBytes = doc.saveAsBytesSync();
+        } else {
+          cleanBaseBytes = fileBytes;
+        }
+      }
+
+      return PdfInspectResult(
+        hasEditablePayload: true,
+        bundle: bundle,
+        cleanBaseBytes: cleanBaseBytes,
+      );
+    } catch (e) {
+      debugPrint('Failed to inspect PDF for editable payload: $e');
+      return const PdfInspectResult(hasEditablePayload: false);
+    } finally {
+      doc?.dispose();
+    }
+  }
+
+  /// Inspects [file] in a background isolate. Performs a 1 MB tail-first streaming
+  /// marker check first so large ordinary PDFs skip full-file memory allocation and
+  /// Syncfusion parsing entirely.
+  static Future<PdfInspectResult> inspectPdfFile(
+    File file, {
+    required bool prepareCleanBaseForEditable,
+  }) {
+    final filePath = file.path;
+    return Isolate.run(() {
+      final f = File(filePath);
+      if (!f.existsSync()) {
+        throw PathNotFoundException(filePath, const OSError('File does not exist'));
+      }
+      if (!fileContainsEditableMarkerSync(f)) {
+        return const PdfInspectResult(hasEditablePayload: false);
+      }
+      final bytes = f.readAsBytesSync();
+      return _inspectPdfBytesSync(
+        bytes,
+        prepareCleanBaseForEditable: prepareCleanBaseForEditable,
+      );
+    });
+  }
+
   /// Inspects PDF bytes in an isolate to detect embedded Advanced editable annotations.
   /// When [prepareCleanBaseForEditable] is true and a valid payload exists, strips
   /// our tagged annotation streams and attachment to return clean base PDF bytes.
@@ -339,50 +555,17 @@ class PdfExportService {
     required bool prepareCleanBaseForEditable,
   }) {
     return Isolate.run(() {
-      sf.PdfDocument? doc;
-      try {
-        doc = sf.PdfDocument(inputBytes: fileBytes);
-        final gzBytes =
-            PdfEditableLayerHelper.extractAnnotationAttachmentBytes(doc);
-        if (gzBytes == null) {
-          return const PdfInspectResult(hasEditablePayload: false);
-        }
-        final bundle = AnnotationPersistenceCodec.decodeGzip(gzBytes);
-        if (bundle == null || bundle.pageCount != doc.pages.count) {
-          return const PdfInspectResult(hasEditablePayload: false);
-        }
-
-        Uint8List? cleanBaseBytes;
-        if (prepareCleanBaseForEditable) {
-          final stripped = PdfEditableLayerHelper.stripAnnotationStreams(doc);
-          final removed = PdfEditableLayerHelper.removeAnnotationAttachments(doc);
-          if (stripped || removed) {
-            doc.compressionLevel = sf.PdfCompressionLevel.best;
-            doc.fileStructure.crossReferenceType =
-                sf.PdfCrossReferenceType.crossReferenceStream;
-            if (fileBytes.length <= 25 * 1024 * 1024) {
-              doc.fileStructure.incrementalUpdate = false;
-            }
-            cleanBaseBytes = Uint8List.fromList(doc.saveAsBytesSync());
-          } else {
-            cleanBaseBytes = fileBytes;
-          }
-        }
-
-        return PdfInspectResult(
-          hasEditablePayload: true,
-          bundle: bundle,
-          cleanBaseBytes: cleanBaseBytes,
-        );
-      } catch (_) {
+      if (!_containsAnyEditableMarker(fileBytes, fileBytes.length)) {
         return const PdfInspectResult(hasEditablePayload: false);
-      } finally {
-        doc?.dispose();
       }
+      return _inspectPdfBytesSync(
+        fileBytes,
+        prepareCleanBaseForEditable: prepareCleanBaseForEditable,
+      );
     });
   }
 
-  static Future<Uint8List> exportToFile({
+  static Future<PdfExportResult> exportToFileWithResult({
     required File file,
     required Uint8List baseBytes,
     required DrawingController drawingController,
@@ -393,8 +576,10 @@ class PdfExportService {
     List<Rect>? pageDocBounds,
     List<Size>? pdfPageSizes,
     bool embedEditableData = false,
+    bool returnCleanBaseBytes = false,
+    bool forceCompactBase = false,
   }) async {
-    final finalBytes = await buildExportBytes(
+    final result = await buildExportResult(
       baseBytes: baseBytes,
       drawingController: drawingController,
       viewportWidth: viewportWidth,
@@ -404,8 +589,10 @@ class PdfExportService {
       pageDocBounds: pageDocBounds,
       pdfPageSizes: pdfPageSizes,
       embedEditableData: embedEditableData,
+      returnCleanBaseBytes: returnCleanBaseBytes,
+      forceCompactBase: forceCompactBase,
     );
-    await AtomicFileStore.writeBytes(file, finalBytes);
-    return finalBytes;
+    await AtomicFileStore.writeBytes(file, result.pdfBytes);
+    return result;
   }
 }

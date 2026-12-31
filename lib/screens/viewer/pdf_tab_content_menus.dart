@@ -3,7 +3,6 @@ part of 'pdf_tab_content.dart';
 extension _PdfTabContentMenus on PdfTabContentState {
   void _showNonTextContextMenu(Offset screenPos, Offset docPos) {
     if (_hasActiveTextSelection || _isEraserActive) return;
-    HapticFeedback.lightImpact();
 
     showGeneralDialog(
       context: context,

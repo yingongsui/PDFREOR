@@ -126,22 +126,26 @@ extension _PdfTabContentSync on PdfTabContentState {
 
       final mode = settings.annotationPersistenceMode;
       final needsInspection = mode != AnnotationPersistenceMode.alwaysFlattened;
-      final needsEagerBytes = Platform.isWindows || needsInspection;
 
       Uint8List? fileBytes;
-      if (needsEagerBytes) {
+      PdfInspectResult? inspected;
+      if (Platform.isWindows) {
         fileBytes = await _pdfFile.readAsBytes();
+        if (!mounted || token != _initGeneration) return;
+        if (needsInspection) {
+          inspected = await PdfExportService.inspectPdfDocument(
+            fileBytes,
+            prepareCleanBaseForEditable: true,
+          );
+        }
+      } else if (needsInspection) {
+        inspected = await PdfExportService.inspectPdfFile(
+          _pdfFile,
+          prepareCleanBaseForEditable: true,
+        );
       } else if (!await _pdfFile.exists()) {
         throw FileSystemException('PDF file does not exist', _pdfFile.path);
       }
-      if (!mounted || token != _initGeneration) return;
-
-      final inspected = needsInspection && fileBytes != null
-          ? await PdfExportService.inspectPdfDocument(
-              fileBytes,
-              prepareCleanBaseForEditable: true,
-            )
-          : null;
       if (!mounted || token != _initGeneration) return;
 
       final bool editableMode;

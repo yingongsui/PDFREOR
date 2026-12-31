@@ -11,4 +11,4 @@ PRODUCT_NAME = PDFREOR
 PRODUCT_BUNDLE_IDENTIFIER = com.yin.pdfreor
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 PDFREOR. All rights reserved.

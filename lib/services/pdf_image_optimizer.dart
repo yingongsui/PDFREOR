@@ -48,7 +48,7 @@ class PdfImageOptimizer {
     int hash = 0x14650FB0739D0383;
     final len = bytes.length;
     for (int i = 0; i < len; i++) {
-      hash = ((hash ^ bytes[i]) * 0x100001B3) & 0x7FFFFFFFFFFFFFFF;
+      hash = ((hash ^ bytes[i]) * 0x100000001B3) & 0x7FFFFFFFFFFFFFFF;
     }
     return '$len:${hash.toRadixString(16)}';
   }

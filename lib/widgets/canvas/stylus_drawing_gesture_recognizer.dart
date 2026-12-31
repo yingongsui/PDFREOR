@@ -5,8 +5,8 @@ import '../../controllers/drawing_controller.dart';
 import '../../models/editor_models.dart';
 
 const double kShapeCanvasPadding = 48.0;
-const double kStrokeDragHitExtraPadding = 8.0;
-const double kStrokeDragMinHalfExtent = 16.0;
+const double _strokeDragHitExtraPadding = 8.0;
+const double _strokeDragMinHalfExtent = 16.0;
 
 Rect paddedShapeBounds(DrawnShape shape, [double padding = kShapeCanvasPadding]) {
   final minX = math.min(shape.start.dx, shape.end.dx) - padding;
@@ -18,8 +18,8 @@ Rect paddedShapeBounds(DrawnShape shape, [double padding = kShapeCanvasPadding])
 
 Rect paddedStrokeBounds(DrawingStroke stroke) {
   final padding = math.max(
-    kStrokeDragMinHalfExtent,
-    6.0 + stroke.strokeWidth * 0.5 + kStrokeDragHitExtraPadding,
+    _strokeDragMinHalfExtent,
+    6.0 + stroke.strokeWidth * 0.5 + _strokeDragHitExtraPadding,
   );
   return stroke.getBounds().inflate(padding);
 }
@@ -39,18 +39,26 @@ bool isPointWithinSelectedBounds(
   String? selectedShapeId,
   String? selectedStrokeId,
   String? selectedImageId,
+  double scale = 1.0,
 }) {
+  final clampedScale = scale.clamp(0.2, 5.0);
   final selectedShape = controller.findShapeById(selectedShapeId);
-  if (selectedShape != null && paddedShapeBounds(selectedShape).contains(docPos)) {
-    return true;
+  if (selectedShape != null) {
+    final shapePad = math.max(kShapeCanvasPadding, 28.0 / clampedScale);
+    if (paddedShapeBounds(selectedShape, shapePad).contains(docPos)) {
+      return true;
+    }
   }
   final selectedStroke = controller.findStrokeById(selectedStrokeId);
   if (selectedStroke != null && paddedStrokeBounds(selectedStroke).contains(docPos)) {
     return true;
   }
   final selectedImage = controller.findImageById(selectedImageId);
-  if (selectedImage != null && paddedImageBounds(selectedImage).contains(docPos)) {
-    return true;
+  if (selectedImage != null) {
+    final imagePad = math.max(64.0, 32.0 / clampedScale);
+    if (paddedImageBounds(selectedImage, imagePad).contains(docPos)) {
+      return true;
+    }
   }
   return false;
 }
@@ -171,6 +179,8 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
           selectedShapeId: selectedShapeId,
           selectedStrokeId: selectedStrokeId,
           selectedImageId: selectedImageId,
+          scale: (transformationController?.value.getMaxScaleOnAxis() ?? 1.0)
+              .clamp(0.2, 5.0),
         )) {
       return;
     }
@@ -197,7 +207,7 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
       if (activeTool != EditorTool.pen) {
         onStylusDrawStarted?.call();
       }
-      controller.startStroke(docPos, event.pressure);
+      controller.startStroke(docPos, event.pressure, strokeWidth: activeStrokeWidth);
     }
   }
 
@@ -220,7 +230,7 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
       } else if (isOneShot || activeTool == EditorTool.shape) {
         controller.updateShape(docPos);
       } else {
-        controller.addStrokePoint(docPos, event.pressure);
+        controller.addStrokePoint(docPos, event.pressure, strokeWidth: activeStrokeWidth);
       }
     } else if (event is PointerCancelEvent) {
       controller.cancelActiveStroke();

@@ -76,6 +76,11 @@ class _ImageCanvasItemState extends State<ImageCanvasItem> {
   @override
   void didUpdateWidget(covariant ImageCanvasItem oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.image.id != widget.image.id ||
+        !identical(oldWidget.image.imageBytes, widget.image.imageBytes)) {
+      _cachedImageWidget = null;
+      _cachedDecodeWidth = 0;
+    }
     _position = widget.image.position;
     _width = widget.image.width;
     _height = widget.image.height;
@@ -105,19 +110,33 @@ class _ImageCanvasItemState extends State<ImageCanvasItem> {
   }
 
   double get _currentScale =>
-      (widget.transformationController?.value.getMaxScaleOnAxis() ?? 1.0)
-          .clamp(0.2, 5.0);
+      canvasScaleFromController(widget.transformationController);
+
+  Widget? _cachedImageWidget;
+  int _cachedDecodeWidth = 0;
+
+  Widget _getOrBuildImageWidget(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final targetPx = (_width * dpr * 1.5).round().clamp(256, 2048);
+    final bucketPx = ((targetPx + 127) ~/ 128) * 128;
+    if (_cachedImageWidget == null || bucketPx > _cachedDecodeWidth) {
+      _cachedDecodeWidth = bucketPx;
+      _cachedImageWidget = ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: Image.memory(
+          widget.image.imageBytes,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          cacheWidth: _cachedDecodeWidth,
+        ),
+      );
+    }
+    return _cachedImageWidget!;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final cachedImageWidget = ClipRRect(
-      borderRadius: BorderRadius.circular(3),
-      child: Image.memory(
-        widget.image.imageBytes,
-        fit: BoxFit.contain,
-        gaplessPlayback: true,
-      ),
-    );
+    final cachedImageWidget = _getOrBuildImageWidget(context);
 
     final tc = widget.transformationController;
     if (_effectiveSelected && tc != null) {
@@ -157,7 +176,7 @@ class _ImageCanvasItemState extends State<ImageCanvasItem> {
         decoration: BoxDecoration(
           border: isSelected
               ? Border.all(
-                  color: Colors.blueAccent,
+                  color: Theme.of(context).colorScheme.primary,
                   width: math.max(1.0, 2.0 / scale),
                 )
               : Border.all(color: Colors.transparent, width: 1),

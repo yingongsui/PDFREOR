@@ -28,6 +28,7 @@ class PdfAnnotationPropertyBar extends StatelessWidget {
   final ValueChanged<Color> onTextBoxColorChanged;
   final VoidCallback onDeleteTextBox;
   final VoidCallback onDoneTextBox;
+  final double? topOffset;
 
   const PdfAnnotationPropertyBar({
     super.key,
@@ -50,6 +51,7 @@ class PdfAnnotationPropertyBar extends StatelessWidget {
     required this.onTextBoxColorChanged,
     required this.onDeleteTextBox,
     required this.onDoneTextBox,
+    this.topOffset,
   });
 
   @override
@@ -123,8 +125,12 @@ class PdfAnnotationPropertyBar extends StatelessWidget {
           theme: theme,
           label: '${tb.fontSize.toInt()} pt',
           labelWidth: 40,
-          onDecrement: tb.fontSize > 8 ? () => onTextBoxFontSizeChanged(tb.fontSize - 2) : null,
-          onIncrement: tb.fontSize < 72 ? () => onTextBoxFontSizeChanged(tb.fontSize + 2) : null,
+          onDecrement: tb.fontSize > 8
+              ? () => onTextBoxFontSizeChanged(math.max(8.0, tb.fontSize - 2.0))
+              : null,
+          onIncrement: tb.fontSize < 72
+              ? () => onTextBoxFontSizeChanged(math.min(72.0, tb.fontSize + 2.0))
+              : null,
         ),
         palette: kEditorInkPalette,
         selectedColor: tb.color,
@@ -138,21 +144,24 @@ class PdfAnnotationPropertyBar extends StatelessWidget {
     return Positioned(
       left: 12,
       right: 12,
-      top: math.max(10.0, MediaQuery.paddingOf(context).top + 6.0),
+      top: topOffset ?? math.max(10.0, MediaQuery.paddingOf(context).top + 6.0),
       child: Center(
         child: TapRegion(
           groupId: kEditableElementRegionGroup,
           child: Material(
-            elevation: 8,
-            borderRadius: BorderRadius.circular(16),
-            color: theme.colorScheme.surface,
-            shadowColor: Colors.black45,
+            elevation: 10,
+            borderRadius: BorderRadius.circular(20),
+            color: theme.colorScheme.surface.withValues(alpha: 0.97),
+            shadowColor: Colors.black.withValues(
+              alpha: theme.brightness == Brightness.dark ? 0.5 : 0.2,
+            ),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.28),
+                  width: 1.1,
                 ),
               ),
               child: SingleChildScrollView(

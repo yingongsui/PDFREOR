@@ -16,6 +16,7 @@ class SavedLayerPictureCache {
   final Map<int, int> _builtPageRevisions = {};
   DrawingController? _builtForController;
   int _builtLayerRevision = -1;
+  String? _builtExcludedStrokeId;
   int _totalPageBuilds = 0;
 
   @visibleForTesting
@@ -43,13 +44,16 @@ class SavedLayerPictureCache {
     }
     _builtPageRevisions.clear();
     _builtLayerRevision = -1;
+    _builtExcludedStrokeId = null;
   }
 
   Map<int, PagePictureEntry> getOrBuild(DrawingController controller) {
+    final excludedStrokeId = controller.draggingStrokeId;
     if (!identical(_builtForController, controller)) {
       _disposePictures();
       _builtForController = controller;
-    } else if (_builtLayerRevision == controller.savedLayerRevision) {
+    } else if (_builtLayerRevision == controller.savedLayerRevision &&
+        _builtExcludedStrokeId == excludedStrokeId) {
       return _entries;
     }
 
@@ -57,6 +61,7 @@ class SavedLayerPictureCache {
       _disposePictures();
       _builtForController = controller;
       _builtLayerRevision = controller.savedLayerRevision;
+      _builtExcludedStrokeId = excludedStrokeId;
       return _entries;
     }
 
@@ -75,6 +80,7 @@ class SavedLayerPictureCache {
 
     if (dirtyPages.isEmpty) {
       _builtLayerRevision = controller.savedLayerRevision;
+      _builtExcludedStrokeId = excludedStrokeId;
       return _entries;
     }
 
@@ -104,13 +110,16 @@ class SavedLayerPictureCache {
     }
 
     for (final st in controller.strokes) {
-      if (!dirtyPages.contains(st.pageNumber)) continue;
+      if (st.id == excludedStrokeId || !dirtyPages.contains(st.pageNumber)) {
+        continue;
+      }
       strokesByPage.putIfAbsent(st.pageNumber, () => []).add(st);
       expandPageBounds(st.pageNumber, st.getBounds().inflate(st.strokeWidth + 8.0));
     }
 
     if (pageBounds.isEmpty) {
       _builtLayerRevision = controller.savedLayerRevision;
+      _builtExcludedStrokeId = excludedStrokeId;
       return _entries;
     }
 
@@ -188,6 +197,7 @@ class SavedLayerPictureCache {
     }
 
     _builtLayerRevision = controller.savedLayerRevision;
+    _builtExcludedStrokeId = excludedStrokeId;
     return _entries;
   }
 
@@ -197,27 +207,38 @@ class SavedLayerPictureCache {
   }
 }
 
+final Paint _selectionTaPaint = Paint()..style = PaintingStyle.stroke;
+final Paint _selectionGlowPaint = Paint()
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round
+  ..style = PaintingStyle.stroke;
+final Paint _selectionBoxPaint = Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = 1.2;
+final Paint _shapePreviewPaint = Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round;
+final Paint _activeDotPaint = Paint()..style = PaintingStyle.fill;
+final Paint _activeStrokePaint = Paint()
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round
+  ..style = PaintingStyle.stroke;
+
 void paintStrokePoints(Canvas canvas, List<StrokePoint> points, Color color, double baseWidth) {
   if (points.isEmpty) return;
   if (points.length == 1) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
+    _activeDotPaint.color = color;
     final r = math.max(0.5, (baseWidth * points.first.pressure) * 0.5);
-    canvas.drawCircle(points.first.offset, r, paint);
+    canvas.drawCircle(points.first.offset, r, _activeDotPaint);
     return;
   }
 
-  final paint = Paint()
-    ..color = color
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round
-    ..style = PaintingStyle.stroke;
-
+  _activeStrokePaint.color = color;
   final batches = DrawingStroke.buildStrokePathBatches(points, baseWidth);
   for (final batch in batches) {
-    paint.strokeWidth = batch.strokeWidth;
-    canvas.drawPath(batch.path, paint);
+    _activeStrokePaint.strokeWidth = batch.strokeWidth;
+    canvas.drawPath(batch.path, _activeStrokePaint);
   }
 }
 
@@ -227,6 +248,7 @@ class SavedAnnotationsPainter extends CustomPainter {
   final TransformationController? transformationController;
   final String? selectedStrokeId;
   final String? selectedTextAnnotationId;
+  final Color selectionColor;
 
   SavedAnnotationsPainter({
     required super.repaint,
@@ -235,6 +257,7 @@ class SavedAnnotationsPainter extends CustomPainter {
     this.transformationController,
     this.selectedStrokeId,
     this.selectedTextAnnotationId,
+    this.selectionColor = const Color(0xFF1E90FF),
   });
 
   @override
@@ -266,33 +289,30 @@ class SavedAnnotationsPainter extends CustomPainter {
     // 2. Render selection highlights on top without invalidating Picture cache
     final selectedTa = controller.findTextAnnotationById(selectedTextAnnotationId);
     if (selectedTa != null) {
-      final selPaint = Paint()
-        ..color = const Color(0xFF1E90FF)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = selectedTa.type == TextAnnotationType.highlight ? 1.5 : 1.0;
+      _selectionTaPaint
+        ..color = selectionColor
+        ..strokeWidth =
+            selectedTa.type == TextAnnotationType.highlight ? 1.5 : 1.0;
       final pad = selectedTa.type == TextAnnotationType.highlight ? 1.5 : 2.0;
       for (final rect in selectedTa.rects) {
-        canvas.drawRect(rect.inflate(pad), selPaint);
+        canvas.drawRect(rect.inflate(pad), _selectionTaPaint);
       }
     }
 
     final selectedStroke = controller.findStrokeById(selectedStrokeId);
-    if (selectedStroke != null) {
-      final glowPaint = Paint()
-        ..color = const Color(0xFF1E90FF).withValues(alpha: 0.38)
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke;
+    if (selectedStroke != null &&
+        selectedStroke.id != controller.draggingStrokeId) {
+      _selectionGlowPaint.color = selectionColor.withValues(alpha: 0.38);
       for (final batch in selectedStroke.getPathBatches()) {
-        glowPaint.strokeWidth = batch.strokeWidth + 10.0;
-        canvas.drawPath(batch.path, glowPaint);
+        _selectionGlowPaint.strokeWidth = batch.strokeWidth + 10.0;
+        canvas.drawPath(batch.path, _selectionGlowPaint);
       }
       final bounds = selectedStroke.getBounds().inflate(6.0 + selectedStroke.strokeWidth * 0.5);
-      final boxPaint = Paint()
-        ..color = const Color(0xFF1E90FF).withValues(alpha: 0.75)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2;
-      canvas.drawRRect(RRect.fromRectAndRadius(bounds, const Radius.circular(8)), boxPaint);
+      _selectionBoxPaint.color = selectionColor.withValues(alpha: 0.75);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(bounds, const Radius.circular(8)),
+        _selectionBoxPaint,
+      );
     }
 
     if (tc != null) {
@@ -306,7 +326,8 @@ class SavedAnnotationsPainter extends CustomPainter {
         oldDelegate.selectedTextAnnotationId != selectedTextAnnotationId ||
         oldDelegate.transformationController != transformationController ||
         oldDelegate.pictureCache != pictureCache ||
-        oldDelegate.controller != controller;
+        oldDelegate.controller != controller ||
+        oldDelegate.selectionColor != selectionColor;
   }
 }
 
@@ -316,6 +337,7 @@ class ActiveAnnotationPainter extends CustomPainter {
   final Color currentColor;
   final double currentStrokeWidth;
   final ShapeType shapeType;
+  final Color selectionColor;
 
   ActiveAnnotationPainter({
     required super.repaint,
@@ -324,15 +346,17 @@ class ActiveAnnotationPainter extends CustomPainter {
     required this.currentColor,
     required this.currentStrokeWidth,
     required this.shapeType,
+    this.selectionColor = const Color(0xFF1E90FF),
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final hasStroke = controller.activeStrokePoints != null &&
-        controller.activeStrokePoints!.isNotEmpty;
+    final activePoints = controller.activeStrokePoints;
+    final hasStroke = activePoints != null && activePoints.isNotEmpty;
     final hasShape = controller.activeShapeStart != null &&
         controller.activeShapeEnd != null;
-    if (!hasStroke && !hasShape) {
+    final draggingStroke = controller.findStrokeById(controller.draggingStrokeId);
+    if (!hasStroke && !hasShape && draggingStroke == null) {
       return;
     }
 
@@ -342,13 +366,55 @@ class ActiveAnnotationPainter extends CustomPainter {
       canvas.transform(tc.value.storage);
     }
 
-    if (hasStroke) {
-      paintStrokePoints(
-        canvas,
-        controller.activeStrokePoints!,
-        currentColor,
-        currentStrokeWidth,
+    if (draggingStroke != null && draggingStroke.points.isNotEmpty) {
+      final dragOffset = controller.draggingStrokeOffset;
+      canvas.save();
+      canvas.translate(dragOffset.dx, dragOffset.dy);
+      if (draggingStroke.points.length == 1) {
+        final p = draggingStroke.points.first;
+        final r = math.max(0.5, (draggingStroke.strokeWidth * p.pressure) * 0.5);
+        _activeDotPaint.color = draggingStroke.color;
+        canvas.drawCircle(p.offset, r, _activeDotPaint);
+      } else {
+        final batches = draggingStroke.getPathBatches();
+        _selectionGlowPaint.color = selectionColor.withValues(alpha: 0.38);
+        for (final batch in batches) {
+          _selectionGlowPaint.strokeWidth = batch.strokeWidth + 10.0;
+          canvas.drawPath(batch.path, _selectionGlowPaint);
+        }
+        _activeStrokePaint.color = draggingStroke.color;
+        for (final batch in batches) {
+          _activeStrokePaint.strokeWidth = batch.strokeWidth;
+          canvas.drawPath(batch.path, _activeStrokePaint);
+        }
+      }
+      final bounds = draggingStroke
+          .getBounds()
+          .inflate(6.0 + draggingStroke.strokeWidth * 0.5);
+      _selectionBoxPaint.color = selectionColor.withValues(alpha: 0.75);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(bounds, const Radius.circular(8)),
+        _selectionBoxPaint,
       );
+      canvas.restore();
+    }
+
+    if (hasStroke) {
+      final batches = controller.activeStrokeBatches;
+      if (batches.isNotEmpty && controller.activePathBaseWidth == currentStrokeWidth) {
+        _activeStrokePaint.color = currentColor;
+        for (final batch in batches) {
+          _activeStrokePaint.strokeWidth = batch.strokeWidth;
+          canvas.drawPath(batch.path, _activeStrokePaint);
+        }
+      } else {
+        paintStrokePoints(
+          canvas,
+          activePoints,
+          currentColor,
+          currentStrokeWidth,
+        );
+      }
     }
 
     if (hasShape) {
@@ -375,14 +441,11 @@ class ActiveAnnotationPainter extends CustomPainter {
     Color color,
     double strokeWidth,
   ) {
-    final paint = Paint()
+    _shapePreviewPaint
       ..color = color
-      ..strokeWidth = strokeWidth
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeWidth = strokeWidth;
 
-    paintShapeOnCanvas(canvas, type, start, end, paint);
+    paintShapeOnCanvas(canvas, type, start, end, _shapePreviewPaint);
   }
 
   @override
@@ -391,6 +454,7 @@ class ActiveAnnotationPainter extends CustomPainter {
         oldDelegate.currentStrokeWidth != currentStrokeWidth ||
         oldDelegate.shapeType != shapeType ||
         oldDelegate.transformationController != transformationController ||
-        oldDelegate.controller != controller;
+        oldDelegate.controller != controller ||
+        oldDelegate.selectionColor != selectionColor;
   }
 }

@@ -71,8 +71,9 @@ void main() {
     controller.addStrokePoint(const Offset(40, 40), 1.0);
     controller.endStroke(Colors.black, 2.0, 1);
     final stroke = controller.strokes.single;
-    controller.moveStroke(stroke, const Offset(20, 10));
-    controller.recordStrokeMove(stroke, const Offset(20, 10));
+    controller.beginStrokeDrag(stroke.id);
+    controller.updateStrokeDrag(const Offset(20, 10));
+    controller.endStrokeDrag();
     expect(stroke.points.first.offset, const Offset(30, 20));
 
     // 2. Shape + modify
@@ -236,7 +237,7 @@ void main() {
                 onUndo: () {},
                 onRedo: () => redoCount++,
                 onManagePages: () {},
-                onSave: () {},
+                onSave: () => true,
               ),
             ],
           ),
@@ -300,8 +301,9 @@ void main() {
     // Drag/move restored stroke with fractional zoom delta -> dirty; Undo -> clean!
     final restoredStroke = controller.strokes.first;
     const zoomDelta = Offset(10.0 / 1.3, 7.0 / 1.3);
-    controller.moveStroke(restoredStroke, zoomDelta);
-    controller.recordStrokeMove(restoredStroke, zoomDelta);
+    controller.beginStrokeDrag(restoredStroke.id);
+    controller.updateStrokeDrag(zoomDelta);
+    controller.endStrokeDrag();
     expect(controller.hasUnsavedChanges, isTrue);
 
     controller.undo();

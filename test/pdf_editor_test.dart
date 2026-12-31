@@ -90,7 +90,7 @@ void main() {
       final outFile = File('${tempDir.path}/test_out.pdf');
       await outFile.writeAsBytes(baseBytes);
 
-      await PdfExportService.exportToFile(
+      await PdfExportService.exportToFileWithResult(
         file: outFile,
         baseBytes: baseBytes,
         drawingController: controller,

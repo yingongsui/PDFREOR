@@ -110,7 +110,7 @@ extension _PdfTabContentBuild on PdfTabContentState {
                               downTime != null &&
                               (event.localPosition - downPos).distance <= 10.0 &&
                               (event.timeStamp - downTime) <= const Duration(milliseconds: 260)) {
-                            _fastScrollbarKey.currentState?.reveal(withHaptic: true);
+                            _fastScrollbarKey.currentState?.reveal();
                           }
                         }
                       },
@@ -361,6 +361,7 @@ extension _PdfTabContentBuild on PdfTabContentState {
                     ),
                   ),
                 PdfAnnotationPropertyBar(
+                  topOffset: _isFindBarVisible ? 68.0 : null,
                   activeTextAnnotation: selectedTextAnnotation,
                   activeShape: selectedShape,
                   activeStroke: selectedStroke,

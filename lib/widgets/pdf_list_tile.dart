@@ -55,7 +55,7 @@ class PdfListTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: isOpen
-                        ? kPdfOpenedAccentColor.withValues(alpha: 0.6)
+                        ? theme.colorScheme.primary.withValues(alpha: 0.6)
                         : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
                   ),
                 ),

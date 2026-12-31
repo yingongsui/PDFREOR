@@ -268,6 +268,7 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
         selectedShapeId: _selectedShapeId,
         selectedStrokeId: _selectedStrokeId,
         selectedImageId: _selectedImageId,
+        scale: canvasScaleFromController(widget.transformationController),
       )) {
         return;
       }
@@ -367,6 +368,7 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
                   transformationController: widget.transformationController,
                   selectedStrokeId: _selectedStrokeId,
                   selectedTextAnnotationId: _selectedTextAnnotationId,
+                  selectionColor: Theme.of(context).colorScheme.primary,
                 ),
               ),
             ),
@@ -384,6 +386,7 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
                   currentColor: widget.activeColor,
                   currentStrokeWidth: widget.activeStrokeWidth,
                   shapeType: widget.oneShotShape ?? widget.activeShape,
+                  selectionColor: Theme.of(context).colorScheme.primary,
                 ),
               ),
             ),
@@ -504,9 +507,12 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
               );
             },
           ),
-        // Top banner for one-shot shape drawing
-        if (widget.oneShotShape != null)
-          Positioned(
+      ],
+    );
+
+    final Widget oneShotBanner = widget.oneShotShape == null
+        ? const SizedBox.shrink()
+        : Positioned(
             top: 12,
             left: 16,
             right: 16,
@@ -540,11 +546,15 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
                       ),
                       const SizedBox(width: 8),
                       GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: widget.onCancelOneShotShape,
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: Theme.of(context).colorScheme.onPrimaryContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.onPrimaryContainer,
+                          ),
                         ),
                       ),
                     ],
@@ -552,9 +562,7 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
                 ),
               ),
             ),
-          ),
-      ],
-    );
+          );
 
     if ((widget.activeTool == EditorTool.textBox || widget.activeTool == EditorTool.latexBox) &&
         widget.oneShotShape == null) {
@@ -580,7 +588,7 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
       );
     }
 
-    return Listener(
+    final Widget canvasDetector = Listener(
       behavior: HitTestBehavior.translucent,
       onPointerHover: _checkPointer,
       onPointerDown: _handlePointerDown,
@@ -634,6 +642,20 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
         },
         child: content,
       ),
+    );
+
+    if (widget.oneShotShape == null) {
+      return canvasDetector;
+    }
+
+    // Place the one-shot shape banner outside RawGestureDetector so its close button
+    // wins the gesture arena cleanly without starting a shape underneath.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        canvasDetector,
+        oneShotBanner,
+      ],
     );
   }
 
@@ -694,9 +716,9 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
             key: ValueKey('stroke_drag_${stroke.id}'),
             stroke: stroke,
             transformationController: widget.transformationController,
-            onMove: (delta) => widget.controller.moveStroke(stroke, delta),
-            onMoveCommitted: (totalDelta) =>
-                widget.controller.recordStrokeMove(stroke, totalDelta),
+            onDragStart: () => widget.controller.beginStrokeDrag(stroke.id),
+            onDragUpdate: widget.controller.updateStrokeDrag,
+            onDragEnd: widget.controller.endStrokeDrag,
           ),
         ),
       ],
@@ -707,15 +729,17 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
 class _SelectedStrokeDragItem extends StatefulWidget {
   final DrawingStroke stroke;
   final TransformationController? transformationController;
-  final ValueChanged<Offset> onMove;
-  final ValueChanged<Offset> onMoveCommitted;
+  final VoidCallback onDragStart;
+  final ValueChanged<Offset> onDragUpdate;
+  final VoidCallback onDragEnd;
 
   const _SelectedStrokeDragItem({
     super.key,
     required this.stroke,
     this.transformationController,
-    required this.onMove,
-    required this.onMoveCommitted,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
   });
 
   @override
@@ -724,16 +748,24 @@ class _SelectedStrokeDragItem extends StatefulWidget {
 
 class _SelectedStrokeDragItemState extends State<_SelectedStrokeDragItem> {
   Offset _totalDelta = Offset.zero;
+  bool _dragging = false;
 
   double get _currentScale =>
-      (widget.transformationController?.value.getMaxScaleOnAxis() ?? 1.0)
-          .clamp(0.2, 5.0);
+      canvasScaleFromController(widget.transformationController);
 
   void _commitDrag() {
-    if (_totalDelta != Offset.zero) {
-      widget.onMoveCommitted(_totalDelta);
-      _totalDelta = Offset.zero;
+    if (!_dragging) return;
+    _dragging = false;
+    _totalDelta = Offset.zero;
+    widget.onDragEnd();
+  }
+
+  @override
+  void dispose() {
+    if (_dragging) {
+      widget.onDragEnd();
     }
+    super.dispose();
   }
 
   @override
@@ -746,12 +778,15 @@ class _SelectedStrokeDragItemState extends State<_SelectedStrokeDragItem> {
           behavior: HitTestBehavior.opaque,
           onPanStart: (_) {
             _totalDelta = Offset.zero;
+            _dragging = true;
+            widget.onDragStart();
           },
           onPanUpdate: (details) {
+            if (!_dragging) return;
             final docDelta = details.delta / _currentScale;
             if (docDelta == Offset.zero) return;
             _totalDelta += docDelta;
-            widget.onMove(docDelta);
+            widget.onDragUpdate(_totalDelta);
           },
           onPanEnd: (_) => _commitDrag(),
           onPanCancel: _commitDrag,

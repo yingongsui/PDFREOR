@@ -302,6 +302,7 @@ void main() {
       pageDocBounds: pageBounds,
       pdfPageSizes: pdfPageSizes,
       embedEditableData: false,
+      forceCompactBase: true,
     );
 
     final inspectFlat = await PdfExportService.inspectPdfDocument(
@@ -309,6 +310,11 @@ void main() {
       prepareCleanBaseForEditable: true,
     );
     expect(inspectFlat.hasEditablePayload, false);
+
+    // Dead editable marker bytes must be compacted away when converting to Standard.
+    final flatLatin = String.fromCharCodes(flattenedBytes);
+    expect(flatLatin.contains('PdfreorAnnV1'), false);
+    expect(flatLatin.contains('application#2Fgzip'), false);
 
     final flatDoc = sf.PdfDocument(inputBytes: flattenedBytes);
     expect(flatDoc.pages.count, 2);
@@ -384,7 +390,10 @@ void main() {
                 onStrokeWidthSelected: (_) {},
                 onUndo: () {},
                 onManagePages: () {},
-                onSave: () => saveCount++,
+                onSave: () {
+                  saveCount++;
+                  return true;
+                },
                 onSaveOptions: () => saveOptionsCount++,
               ),
             ],
@@ -428,7 +437,7 @@ void main() {
                 onStrokeWidthSelected: (_) {},
                 onUndo: () {},
                 onManagePages: () {},
-                onSave: () {},
+                onSave: () => true,
                 onSaveOptions: () => saveOptionsCount++,
               ),
             ],

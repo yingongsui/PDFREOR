@@ -259,9 +259,9 @@ extension _HomeScreenAppBar on _HomeScreenState {
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'Settings',
             onPressed: () async {
-              await Navigator.push(
+              await showSettingsSideSheet(
                 context,
-                MaterialPageRoute(builder: (context) => const SettingsScreen()),
+                onHiddenFoldersChanged: _reloadHiddenFolders,
               );
               await _reloadHiddenFolders();
             },

@@ -25,7 +25,10 @@ extension _HomeScreenActions on _HomeScreenState {
   }
 
   Future<void> _startScan({bool silent = false}) async {
-    if (_isScanRunning) return;
+    if (_isScanRunning) {
+      _rescanPending = true;
+      return;
+    }
     _isScanRunning = true;
 
     if (!silent) {
@@ -43,11 +46,20 @@ extension _HomeScreenActions on _HomeScreenState {
             !PdfScannerService.fileListsHaveSameMetadata(_allFiles, files);
         if (changed || _isLoading) {
           _refresh(() {
-            _allFiles = files;
-            _isLoading = false;
             if (changed) {
+              _allFiles = files;
+              final validPaths = {for (final f in files) f.path};
+              _selectedFilePaths.removeWhere((p) => !validPaths.contains(p));
+              if (_selectedFilePaths.isEmpty) {
+                _isSelectionMode = false;
+              }
+              _clipboardFiles.removeWhere((f) => !validPaths.contains(f.path));
+              if (_clipboardFiles.isEmpty) {
+                _isCutMode = false;
+              }
               _applyFilterAndSort();
             }
+            _isLoading = false;
           });
         }
       }
@@ -65,6 +77,10 @@ extension _HomeScreenActions on _HomeScreenState {
       }
     } finally {
       _isScanRunning = false;
+      if (_rescanPending && mounted) {
+        _rescanPending = false;
+        unawaited(_startScan(silent: true));
+      }
     }
   }
 
@@ -203,7 +219,6 @@ extension _HomeScreenActions on _HomeScreenState {
   }
 
   Future<void> _promptRenameFile(PdfFileInfo file) async {
-    HapticFeedback.mediumImpact();
     final ext = p.extension(file.path);
     final baseName = p.basenameWithoutExtension(file.path);
 
@@ -268,7 +283,6 @@ extension _HomeScreenActions on _HomeScreenState {
       _isSelectionMode = false;
       _selectedFilePaths.clear();
     });
-    HapticFeedback.selectionClick();
     _showHomeSnackBar(
       files.length == 1
           ? 'Copied "${files.first.name}" to clipboard'
@@ -286,7 +300,6 @@ extension _HomeScreenActions on _HomeScreenState {
       _isSelectionMode = false;
       _selectedFilePaths.clear();
     });
-    HapticFeedback.selectionClick();
     _showHomeSnackBar(
       files.length == 1
           ? 'Cut "${files.first.name}". Tap Paste on any folder banner.'
@@ -424,7 +437,6 @@ extension _HomeScreenActions on _HomeScreenState {
   }
 
   void _onFileLongPress(PdfFileInfo file) {
-    HapticFeedback.mediumImpact();
     if (!_isSelectionMode) {
       _refresh(() {
         _isSelectionMode = true;
@@ -608,11 +620,15 @@ extension _HomeScreenActions on _HomeScreenState {
   Future<void> _reloadHiddenFolders() async {
     final hidden = await _scannerService.getHiddenFolders();
     if (!mounted) return;
+    final removedAny = _hiddenFolders.any((h) => !hidden.contains(h));
     _refresh(() {
       _hiddenFolders.clear();
       _hiddenFolders.addAll(hidden);
       _applyFilterAndSort();
     });
+    if (removedAny) {
+      unawaited(_startScan(silent: true));
+    }
   }
 
   Future<void> _hideFolder(String folderPath) async {

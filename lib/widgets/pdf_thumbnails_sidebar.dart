@@ -1,7 +1,7 @@
-import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../models/pdf_file_info.dart';
 import 'shared_pdf_thumbnail.dart';
+import 'side_sheet.dart';
 
 class PdfThumbnailsSidebar extends StatefulWidget {
   final PdfFileInfo file;
@@ -51,104 +51,51 @@ class _PdfThumbnailsSidebarState extends State<PdfThumbnailsSidebar> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final screenSize = MediaQuery.of(context).size;
-    final sidebarWidth = math.min(340.0, screenSize.width * 0.45);
 
-    return Container(
-      width: sidebarWidth,
-      height: screenSize.height,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black26,
-            blurRadius: 16,
-            offset: Offset(-4, 0),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.auto_stories_rounded,
-                    size: 20,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Thumbnails',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '${widget.totalPages}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onPrimaryContainer,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    tooltip: 'Close',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: widget.onClose,
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-
-            // Thumbnails Grid
-            Expanded(
-              child: GridView.builder(
-                controller: _scrollController,
-                padding: const EdgeInsets.all(12),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: _crossAxisCount,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 0.72,
-                ),
-                itemCount: widget.totalPages,
-                itemBuilder: (context, index) {
-                  final pageNumber = index + 1;
-                  final isCurrent = pageNumber == widget.currentPage;
-
-                  return _ThumbnailCard(
-                    key: ValueKey('thumb_${widget.file.path}_$pageNumber'),
-                    filePath: widget.file.path,
-                    lastModifiedMillis: widget.file.lastModified.millisecondsSinceEpoch,
-                    pageNumber: pageNumber,
-                    isCurrent: isCurrent,
-                    onTap: () => widget.onPageSelected(pageNumber),
-                  );
-                },
-              ),
-            ),
-          ],
+    return RightSideSheetPanel(
+      icon: Icons.auto_stories_rounded,
+      title: 'Thumbnails',
+      maxWidth: 360.0,
+      backgroundColor: theme.colorScheme.surface,
+      onClose: widget.onClose,
+      titleBadge: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(6),
         ),
+        child: Text(
+          '${widget.totalPages}',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.onPrimaryContainer,
+          ),
+        ),
+      ),
+      child: GridView.builder(
+        controller: _scrollController,
+        padding: const EdgeInsets.all(12),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: _crossAxisCount,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 12,
+          childAspectRatio: 0.72,
+        ),
+        itemCount: widget.totalPages,
+        itemBuilder: (context, index) {
+          final pageNumber = index + 1;
+          final isCurrent = pageNumber == widget.currentPage;
+
+          return _ThumbnailCard(
+            key: ValueKey('thumb_${widget.file.path}_$pageNumber'),
+            filePath: widget.file.path,
+            lastModifiedMillis: widget.file.lastModified.millisecondsSinceEpoch,
+            pageNumber: pageNumber,
+            isCurrent: isCurrent,
+            onTap: () => widget.onPageSelected(pageNumber),
+          );
+        },
       ),
     );
   }
@@ -183,14 +130,14 @@ class _ThumbnailCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: isCurrent
-                ? const Color(0xFF1E90FF)
+                ? theme.colorScheme.primary
                 : theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
             width: isCurrent ? 2.2 : 1.0,
           ),
           boxShadow: isCurrent
               ? [
                   BoxShadow(
-                    color: const Color(0xFF1E90FF).withValues(alpha: 0.35),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.35),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -230,7 +177,7 @@ class _ThumbnailCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 decoration: BoxDecoration(
                   color: isCurrent
-                      ? const Color(0xFF1E90FF).withValues(alpha: 0.9)
+                      ? theme.colorScheme.primary.withValues(alpha: 0.9)
                       : Colors.black.withValues(alpha: 0.6),
                 ),
                 child: Text(

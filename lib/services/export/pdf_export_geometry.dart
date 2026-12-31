@@ -246,7 +246,8 @@ List<Rect> mergeCollinearRects(List<Rect> rects) {
 }
 
 /// Counts '%%EOF' markers in [bytes] to detect accumulated incremental PDF revisions.
-int countPdfEofMarkers(Uint8List bytes) {
+/// When [stopAfter] is provided, returns early once that count is reached.
+int countPdfEofMarkers(Uint8List bytes, {int? stopAfter}) {
   int count = 0;
   final limit = bytes.length - 4;
   for (int i = 0; i < limit; i++) {
@@ -256,6 +257,9 @@ int countPdfEofMarkers(Uint8List bytes) {
         bytes[i + 3] == 79 &&
         bytes[i + 4] == 70) {
       count++;
+      if (stopAfter != null && count >= stopAfter) {
+        return count;
+      }
       i += 4;
     }
   }
@@ -278,16 +282,49 @@ List<Rect> computeFallbackPageBounds(
   return bounds;
 }
 
+void configurePdfSaveStructure(
+  sf.PdfDocument doc, {
+  required bool disableIncrementalUpdate,
+}) {
+  doc.compressionLevel = sf.PdfCompressionLevel.best;
+  doc.fileStructure.crossReferenceType =
+      sf.PdfCrossReferenceType.crossReferenceStream;
+  if (disableIncrementalUpdate) {
+    doc.fileStructure.incrementalUpdate = false;
+  }
+}
+
+/// Configures an in-memory-only clean base PDF snapshot so stripping editable
+/// layers stays incremental and avoids full-document zlib recompression on open.
+void configureInMemoryCleanSaveStructure(sf.PdfDocument doc) {
+  doc.compressionLevel = sf.PdfCompressionLevel.none;
+  doc.fileStructure.crossReferenceType =
+      sf.PdfCrossReferenceType.crossReferenceStream;
+}
+
 int findOrigPageIndex(List<Rect> origPageBounds, double y) {
   if (origPageBounds.isEmpty) return -1;
-  for (int i = 0; i < origPageBounds.length; i++) {
-    final bounds = origPageBounds[i];
-    final splitY = i < origPageBounds.length - 1
-        ? (bounds.bottom + origPageBounds[i + 1].top) / 2.0
-        : double.infinity;
+  int low = 0;
+  int high = origPageBounds.length - 1;
+  while (low < high) {
+    final mid = (low + high) >> 1;
+    final splitY =
+        (origPageBounds[mid].bottom + origPageBounds[mid + 1].top) / 2.0;
     if (y <= splitY) {
-      return i;
+      high = mid;
+    } else {
+      low = mid + 1;
     }
   }
-  return origPageBounds.length - 1;
+  return low;
+}
+
+/// Resolves the canonical page index for a shape using its vertical midpoint so
+/// drawing, snapshot collection, and Advanced persistence agree on cross-page shapes.
+int findShapeOrigPageIndex(
+  List<Rect> origPageBounds,
+  double startY,
+  double endY,
+) {
+  return findOrigPageIndex(origPageBounds, (startY + endY) * 0.5);
 }

@@ -11,7 +11,7 @@ void main() {
     expect(PDFREORApp.kDodgerBlue, const Color(0xFF1E90FF));
   });
 
-  testWidgets('SettingsScreen renders Dodger Blue card UI without check icons and shows v1.5.0', (
+  testWidgets('SettingsScreen renders Dodger Blue card UI without check icons and shows v1.6.0', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -38,24 +38,35 @@ void main() {
     expect(find.byIcon(Icons.radio_button_checked_rounded), findsNothing);
 
     // Unified SettingsActionButton used across LatexOperatorsCard, ThumbnailCacheCard, HiddenFoldersCard
+    await tester.scrollUntilVisible(
+      find.text('Add Operator'),
+      250,
+      scrollable: find.byType(Scrollable),
+    );
     expect(find.widgetWithText(SettingsActionButton, 'Add Operator'), findsOneWidget);
     expect(find.widgetWithText(SettingsActionButton, 'Reorder List'), findsOneWidget);
     expect(find.widgetWithText(SettingsActionButton, 'Reset Defaults'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('Hidden Folders'),
-      250,
+      find.text('Clear Cache'),
+      150,
       scrollable: find.byType(Scrollable),
     );
     expect(find.widgetWithText(SettingsActionButton, 'Clear Cache'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Add Folder'),
+      150,
+      scrollable: find.byType(Scrollable),
+    );
     expect(find.widgetWithText(SettingsActionButton, 'Add Folder'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('Version 1.5.0'),
+      find.text('Version 1.6.0'),
       300,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('Version 1.5.0'), findsOneWidget);
+    expect(find.text('Version 1.6.0'), findsOneWidget);
     expect(find.textContaining('Stylus palm rejection'), findsNothing);
   });
 

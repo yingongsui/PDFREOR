@@ -352,8 +352,9 @@ void main() {
       expect(controller.hasUnsavedChanges, false);
 
       const moveDelta = Offset(45, -15);
-      controller.moveStroke(stroke, moveDelta);
-      controller.recordStrokeMove(stroke, moveDelta);
+      controller.beginStrokeDrag(stroke.id);
+      controller.updateStrokeDrag(moveDelta);
+      controller.endStrokeDrag();
 
       expect(controller.hasUnsavedChanges, true);
       expect(stroke.points[0].offset, const Offset(65, 15));

@@ -27,7 +27,7 @@ class PdfThumbnailCard extends StatelessWidget {
     return Card(
       elevation: isOpen ? 4 : 2,
       shadowColor: isOpen
-          ? kPdfOpenedAccentColor.withValues(alpha: 0.3)
+          ? theme.colorScheme.primary.withValues(alpha: 0.3)
           : theme.colorScheme.shadow.withValues(alpha: 0.15),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),

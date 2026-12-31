@@ -260,10 +260,12 @@ extension _PdfTabContentActions on PdfTabContentState {
       final file = File(widget.file.path);
       final hasPageStructureChange = _deletedZeroIndexedPages.isNotEmpty || _addedPagesCount > 0;
       final viewportWidth = await _preparePdfExportViewportWidth();
+      final baseBytes = _originalBaseBytes ?? await file.readAsBytes();
+      final saveMutationVersion = _drawingController.mutationVersion;
 
-      final finalBytes = await PdfExportService.exportToFile(
+      final exportResult = await PdfExportService.exportToFileWithResult(
         file: file,
-        baseBytes: _originalBaseBytes!,
+        baseBytes: baseBytes,
         drawingController: _drawingController,
         viewportWidth: viewportWidth,
         textBoxFont: _textBoxFont,
@@ -272,7 +274,10 @@ extension _PdfTabContentActions on PdfTabContentState {
         pageDocBounds: _pageDocBounds.isNotEmpty ? _pageDocBounds : null,
         pdfPageSizes: _pdfPageSizes.isNotEmpty ? _pdfPageSizes : null,
         embedEditableData: targetEditableMode,
+        returnCleanBaseBytes: hasPageStructureChange && targetEditableMode,
+        forceCompactBase: _useInMemoryCleanBaseRef && !targetEditableMode,
       );
+      final finalBytes = exportResult.pdfBytes;
 
       // Invalidate thumbnail cache and refresh open tab file metadata
       PdfThumbnailService.instance.invalidate(file.path);
@@ -280,10 +285,14 @@ extension _PdfTabContentActions on PdfTabContentState {
         PdfTabManager.instance.renameTab(file.path, PdfFileInfo.fromFile(file));
       } catch (_) {}
 
+      final hasNewEditsDuringSave =
+          _drawingController.mutationVersion != saveMutationVersion;
       _sessionEditableMode = targetEditableMode;
-      _drawingController.markSaved();
+      if (!hasNewEditsDuringSave) {
+        _drawingController.markSaved();
+      }
 
-      if (hasPageStructureChange) {
+      if (hasPageStructureChange && !hasNewEditsDuringSave) {
         final deletedBeforeCurrent = _deletedZeroIndexedPages
             .where((zeroIdx) => zeroIdx < (_currentPage - 1))
             .length;
@@ -303,42 +312,46 @@ extension _PdfTabContentActions on PdfTabContentState {
         _deletedZeroIndexedPages.clear();
         _addedPagesCount = 0;
 
-        if (_sessionEditableMode) {
-          final reinspected = await PdfExportService.inspectPdfDocument(
-            finalBytes,
-            prepareCleanBaseForEditable: true,
-          );
-          if (reinspected.hasEditablePayload && reinspected.cleanBaseBytes != null) {
-            _originalBaseBytes = reinspected.cleanBaseBytes;
-            _pendingRestoredBundle = reinspected.bundle;
-            _useInMemoryCleanBaseRef = true;
-          } else {
-            _originalBaseBytes = Platform.isWindows ? finalBytes : null;
-            _pendingRestoredBundle = null;
-            _useInMemoryCleanBaseRef = false;
-          }
+        if (_sessionEditableMode &&
+            exportResult.bundle != null &&
+            exportResult.cleanBaseBytes != null) {
+          _originalBaseBytes = exportResult.cleanBaseBytes;
+          _pendingRestoredBundle = exportResult.bundle;
+          _useInMemoryCleanBaseRef = true;
         } else {
           _originalBaseBytes = Platform.isWindows ? finalBytes : null;
           _pendingRestoredBundle = null;
           _useInMemoryCleanBaseRef = false;
         }
 
-        _drawingController.clearAll();
-        if (mounted) {
-          await _reloadDocumentAfterSave();
+        if (_drawingController.mutationVersion == saveMutationVersion) {
+          _drawingController.clearAll();
+          if (mounted) {
+            await _reloadDocumentAfterSave();
+          }
         }
+      } else if (!hasPageStructureChange) {
+        _originalBaseBytes ??= baseBytes;
       }
 
       _notifyDirtyIfChanged();
 
       if (showFeedback) {
-        _showViewerSnackBar(
-          targetEditableMode
-              ? 'Saved as Advanced (Editable)!'
-              : 'Saved as Standard (Flattened)!',
-          backgroundColor: Colors.green,
-          icon: Icons.check_circle_rounded,
-        );
+        if (hasNewEditsDuringSave) {
+          _showViewerSnackBar(
+            'Saved prior changes; new edits remain unsaved',
+            backgroundColor: Colors.orange,
+            icon: Icons.info_outline_rounded,
+          );
+        } else {
+          _showViewerSnackBar(
+            targetEditableMode
+                ? 'Saved as Advanced (Editable)!'
+                : 'Saved as Standard (Flattened)!',
+            backgroundColor: Colors.green,
+            icon: Icons.check_circle_rounded,
+          );
+        }
       }
       return true;
     } catch (e) {

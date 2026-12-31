@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 import '../../models/editor_models.dart';
@@ -10,9 +11,6 @@ import 'pdf_export_models.dart';
 ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
   final doc = sf.PdfDocument(inputBytes: payload.baseBytes);
   try {
-    doc.compressionLevel = sf.PdfCompressionLevel.best;
-    doc.fileStructure.crossReferenceType = sf.PdfCrossReferenceType.crossReferenceStream;
-
     final origPageCount = doc.pages.count;
 
     // 1. Compute original page document-space bounds BEFORE mutating doc.pages.
@@ -46,13 +44,19 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
         : false;
     final removedAttachment = PdfEditableLayerHelper.removeAnnotationAttachments(doc);
 
-    if (deletedSet.isNotEmpty ||
-        ((strippedStreams || removedAttachment || payload.embedEditableData) &&
+    final disableIncrementalUpdate =
+        deletedSet.isNotEmpty ||
+        ((strippedStreams ||
+                removedAttachment ||
+                payload.embedEditableData ||
+                payload.forceCompactBase) &&
             payload.baseBytes.length <= 25 * 1024 * 1024) ||
         (payload.baseBytes.length <= 25 * 1024 * 1024 &&
-            countPdfEofMarkers(payload.baseBytes) >= 3)) {
-      doc.fileStructure.incrementalUpdate = false;
-    }
+            countPdfEofMarkers(payload.baseBytes, stopAfter: 3) >= 3);
+    configurePdfSaveStructure(
+      doc,
+      disableIncrementalUpdate: disableIncrementalUpdate,
+    );
 
     final List<int> oldToNewPageIdx = List<int>.filled(origPageCount, -1);
     int nextNewIdx = 0;
@@ -76,7 +80,15 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
     }
 
     final preDrawSnapshots = payload.embedEditableData
-        ? PdfEditableLayerHelper.capturePreDrawSnapshots(doc)
+        ? PdfEditableLayerHelper.capturePreDrawSnapshots(
+            doc,
+            targetPageIndices: _collectAnnotatedTargetPages(
+              payload,
+              origPageBounds,
+              oldToNewPageIdx,
+              doc.pages.count,
+            ),
+          )
         : const <int, PagePreDrawSnapshot>{};
 
     // 5. Render text annotations with collinear rect merging & shared highlight ExtGState
@@ -126,6 +138,8 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
       bitmapCache: bitmapCache,
     );
 
+    PersistedAnnotationsBundle? emittedBundle;
+    Uint8List? cleanBaseBytes;
     if (payload.embedEditableData) {
       final postEditPageSizes = <(double w, double h)>[
         for (int i = 0; i < doc.pages.count; i++)
@@ -138,6 +152,26 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
         postEditPageSizes: postEditPageSizes,
       );
       if (!bundle.isEmpty) {
+        emittedBundle = bundle;
+        if (payload.returnCleanBaseBytes) {
+          final cleanDoc = sf.PdfDocument(inputBytes: payload.baseBytes);
+          try {
+            PdfEditableLayerHelper.stripAnnotationStreams(cleanDoc);
+            PdfEditableLayerHelper.removeAnnotationAttachments(cleanDoc);
+            configureInMemoryCleanSaveStructure(cleanDoc);
+            for (final pIdx in sortedDeletes) {
+              if (pIdx >= 0 && pIdx < cleanDoc.pages.count) {
+                cleanDoc.pages.removeAt(pIdx);
+              }
+            }
+            for (int i = 0; i < payload.addedPagesCount; i++) {
+              cleanDoc.pages.add();
+            }
+            cleanBaseBytes = cleanDoc.saveAsBytesSync();
+          } finally {
+            cleanDoc.dispose();
+          }
+        }
         final taggedPages = <int>{
           for (final s in bundle.strokes) s.pageIndex,
           for (final sh in bundle.shapes) sh.pageIndex,
@@ -158,7 +192,11 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
       }
     }
 
-    return ExportWorkerResult(pdfBytes: doc.saveAsBytesSync());
+    return ExportWorkerResult(
+      pdfBytes: doc.saveAsBytesSync(),
+      cleanBaseBytes: cleanBaseBytes,
+      bundle: emittedBundle,
+    );
   } finally {
     doc.dispose();
   }
@@ -395,7 +433,7 @@ void _drawExportShapes({
       doc: doc,
       origPageBounds: origPageBounds,
       oldToNewPageIdx: oldToNewPageIdx,
-      origIdx: findOrigPageIndex(origPageBounds, shape.startY),
+      origIdx: findShapeOrigPageIndex(origPageBounds, shape.startY, shape.endY),
     );
     if (target == null) continue;
     final (newIdx: _, :page, :bounds, :scaleX, :scaleY) = target;
@@ -613,4 +651,39 @@ void _drawExportImages({
       Rect.fromLTWH(pos.dx, pos.dy, pdfW, pdfH),
     );
   }
+}
+
+Set<int> _collectAnnotatedTargetPages(
+  ExportJobPayload payload,
+  List<Rect> origPageBounds,
+  List<int> oldToNewPageIdx,
+  int pageCount,
+) {
+  final targets = <int>{};
+  void addOrig(int origIdx) {
+    if (origIdx < 0 || origIdx >= origPageBounds.length) return;
+    final newIdx = oldToNewPageIdx[origIdx];
+    if (newIdx >= 0 && newIdx < pageCount) {
+      targets.add(newIdx);
+    }
+  }
+
+  for (final ta in payload.textAnnotations) {
+    addOrig(ta.pageNumber - 1);
+  }
+  for (final s in payload.strokes) {
+    if (s.points.isNotEmpty) {
+      addOrig(findOrigPageIndex(origPageBounds, s.points.first.$2));
+    }
+  }
+  for (final sh in payload.shapes) {
+    addOrig(findShapeOrigPageIndex(origPageBounds, sh.startY, sh.endY));
+  }
+  for (final tb in payload.textBoxes) {
+    addOrig(findOrigPageIndex(origPageBounds, tb.posY));
+  }
+  for (final img in payload.images) {
+    addOrig(findOrigPageIndex(origPageBounds, img.posY));
+  }
+  return targets;
 }
