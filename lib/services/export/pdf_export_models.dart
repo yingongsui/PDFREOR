@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import '../../models/editor_models.dart';
+import '../annotation_persistence_codec.dart';
 import '../editor_settings_service.dart';
 
 class ExportTextAnnotationDto {
@@ -147,6 +148,8 @@ class ExportJobPayload {
   final Map<String, RasterizedBitmapDto?> preRasterizedFallbacks;
   final Map<String, Uint8List> optimizedImages;
   final bool embedEditableData;
+  final bool returnCleanBaseBytes;
+  final bool forceCompactBase;
 
   const ExportJobPayload({
     required this.baseBytes,
@@ -165,15 +168,21 @@ class ExportJobPayload {
     required this.preRasterizedFallbacks,
     required this.optimizedImages,
     this.embedEditableData = false,
+    this.returnCleanBaseBytes = false,
+    this.forceCompactBase = false,
   });
 }
 
 class ExportWorkerResult {
   final Uint8List? pdfBytes;
   final List<FallbackRequest> missingFallbacks;
+  final Uint8List? cleanBaseBytes;
+  final PersistedAnnotationsBundle? bundle;
 
   const ExportWorkerResult({
     this.pdfBytes,
     this.missingFallbacks = const [],
+    this.cleanBaseBytes,
+    this.bundle,
   });
 }

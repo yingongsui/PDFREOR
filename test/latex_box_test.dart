@@ -406,7 +406,7 @@ void main() {
       expect(textTopLeft.dx, moreOrLessEquals(7.0, epsilon: 0.1));
     });
 
-    testWidgets('LaTeX editor supports smart placeholder insertion, Done/Delete, and disables autocorrect', (tester) async {
+    testWidgets('LaTeX editor supports smart placeholder insertion, tap-outside commit, and disables autocorrect', (tester) async {
       final box = DrawnTextBox(
         id: 'latex_edit',
         text: '',
@@ -420,7 +420,6 @@ void main() {
 
       String latestText = '';
       bool finished = false;
-      bool deleted = false;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -439,7 +438,7 @@ void main() {
                       latestText = t;
                     },
                     onLayoutModificationCommitted: (_, _) {},
-                    onDelete: () => deleted = true,
+                    onDelete: () {},
                   ),
                 ),
               ],
@@ -471,15 +470,14 @@ void main() {
       final ctrl = textField.controller!;
       expect(ctrl.selection.textInside(ctrl.text), 'a');
 
-      // Done button commits and finishes
-      await tester.tap(find.byTooltip('Done'));
+      // Duplicate Delete/Done buttons removed (handled by floating property bar)
+      expect(find.byTooltip('Done'), findsNothing);
+      expect(find.byTooltip('Delete'), findsNothing);
+
+      // Tapping outside commits and finishes editing
+      await tester.tapAt(const Offset(500, 500));
       await tester.pump();
       expect(finished, isTrue);
-
-      // Delete button triggers deletion
-      await tester.tap(find.byTooltip('Delete'));
-      await tester.pump();
-      expect(deleted, isTrue);
     });
   });
 }

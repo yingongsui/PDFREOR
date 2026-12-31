@@ -263,6 +263,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
         await _handleBack();
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         appBar: AppBar(
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),

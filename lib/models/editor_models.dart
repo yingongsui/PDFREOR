@@ -197,7 +197,13 @@ class DrawingStroke {
     required this.color,
     required this.strokeWidth,
     required this.pageNumber,
-  }) : id = id ?? nextAnnotationId('st');
+    List<StrokePathBatch>? precomputedPathBatches,
+  }) : id = id ?? nextAnnotationId('st') {
+    if (precomputedPathBatches != null) {
+      _cachedPathBatches = precomputedPathBatches;
+      _cachedForWidth = strokeWidth;
+    }
+  }
 
   void invalidateBounds() {
     _cachedBounds = null;
@@ -217,6 +223,20 @@ class DrawingStroke {
     return batches;
   }
 
+  /// Computes the 0.25 px quantized stroke width for a segment between [p1] and [p2].
+  static double computeSegmentBucketWidth(
+    StrokePoint p1,
+    StrokePoint p2,
+    double baseWidth,
+  ) {
+    final avgPressure = (p1.pressure + p2.pressure) * 0.5;
+    final pressureScale = (avgPressure > 0.0 && avgPressure != 1.0)
+        ? (0.75 + 0.5 * avgPressure.clamp(0.0, 1.0))
+        : 1.0;
+    final rawW = math.max(0.5, baseWidth * pressureScale);
+    return (rawW * 4.0).round() / 4.0;
+  }
+
   static List<StrokePathBatch> buildStrokePathBatches(
     List<StrokePoint> points,
     double baseWidth,
@@ -231,13 +251,7 @@ class DrawingStroke {
     for (int i = 0; i < points.length - 1; i++) {
       final p1 = points[i];
       final p2 = points[i + 1];
-      final avgPressure = (p1.pressure + p2.pressure) * 0.5;
-      final pressureScale = (avgPressure > 0.0 && avgPressure != 1.0)
-          ? (0.75 + 0.5 * avgPressure.clamp(0.0, 1.0))
-          : 1.0;
-      final rawW = math.max(0.5, baseWidth * pressureScale);
-      // Quantize width to 0.25 px steps so neighboring segments merge into shared Paths
-      final bucketW = (rawW * 4.0).round() / 4.0;
+      final bucketW = computeSegmentBucketWidth(p1, p2, baseWidth);
 
       if (currentPath == null || currentBucketWidth != bucketW) {
         if (currentPath != null && currentBucketWidth != null) {

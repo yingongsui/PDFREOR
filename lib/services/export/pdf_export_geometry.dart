@@ -302,6 +302,14 @@ void configurePdfSaveStructure(
   }
 }
 
+/// Configures an in-memory-only clean base PDF snapshot so stripping editable
+/// layers stays incremental and avoids full-document zlib recompression on open.
+void configureInMemoryCleanSaveStructure(sf.PdfDocument doc) {
+  doc.compressionLevel = sf.PdfCompressionLevel.none;
+  doc.fileStructure.crossReferenceType =
+      sf.PdfCrossReferenceType.crossReferenceStream;
+}
+
 ResolvedTargetPage? resolveTargetPageByIndex(
   sf.PdfDocument doc,
   List<Rect> origPageBounds,

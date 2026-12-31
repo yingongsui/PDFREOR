@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 import '../../models/editor_models.dart';
@@ -45,7 +46,10 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
 
     final disableIncrementalUpdate =
         deletedSet.isNotEmpty ||
-        ((strippedStreams || removedAttachment || payload.embedEditableData) &&
+        ((strippedStreams ||
+                removedAttachment ||
+                payload.embedEditableData ||
+                payload.forceCompactBase) &&
             payload.baseBytes.length <= 25 * 1024 * 1024) ||
         (payload.baseBytes.length <= 25 * 1024 * 1024 &&
             countPdfEofMarkers(payload.baseBytes, stopAfter: 3) >= 3);
@@ -134,6 +138,8 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
       bitmapCache: bitmapCache,
     );
 
+    PersistedAnnotationsBundle? emittedBundle;
+    Uint8List? cleanBaseBytes;
     if (payload.embedEditableData) {
       final postEditPageSizes = <(double w, double h)>[
         for (int i = 0; i < doc.pages.count; i++)
@@ -146,6 +152,26 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
         postEditPageSizes: postEditPageSizes,
       );
       if (!bundle.isEmpty) {
+        emittedBundle = bundle;
+        if (payload.returnCleanBaseBytes) {
+          final cleanDoc = sf.PdfDocument(inputBytes: payload.baseBytes);
+          try {
+            PdfEditableLayerHelper.stripAnnotationStreams(cleanDoc);
+            PdfEditableLayerHelper.removeAnnotationAttachments(cleanDoc);
+            configureInMemoryCleanSaveStructure(cleanDoc);
+            for (final pIdx in sortedDeletes) {
+              if (pIdx >= 0 && pIdx < cleanDoc.pages.count) {
+                cleanDoc.pages.removeAt(pIdx);
+              }
+            }
+            for (int i = 0; i < payload.addedPagesCount; i++) {
+              cleanDoc.pages.add();
+            }
+            cleanBaseBytes = cleanDoc.saveAsBytesSync();
+          } finally {
+            cleanDoc.dispose();
+          }
+        }
         final taggedPages = <int>{
           for (final s in bundle.strokes) s.pageIndex,
           for (final sh in bundle.shapes) sh.pageIndex,
@@ -166,7 +192,11 @@ ExportWorkerResult runPdfExportWorker(ExportJobPayload payload) {
       }
     }
 
-    return ExportWorkerResult(pdfBytes: doc.saveAsBytesSync());
+    return ExportWorkerResult(
+      pdfBytes: doc.saveAsBytesSync(),
+      cleanBaseBytes: cleanBaseBytes,
+      bundle: emittedBundle,
+    );
   } finally {
     doc.dispose();
   }

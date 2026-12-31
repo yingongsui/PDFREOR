@@ -311,7 +311,7 @@ extension _PdfTabContentActions on PdfTabContentState {
       final baseBytes = _originalBaseBytes ?? await file.readAsBytes();
       final saveMutationVersion = _drawingController.mutationVersion;
 
-      final finalBytes = await PdfExportService.exportToFile(
+      final exportResult = await PdfExportService.exportToFileWithResult(
         file: file,
         baseBytes: baseBytes,
         drawingController: _drawingController,
@@ -322,6 +322,8 @@ extension _PdfTabContentActions on PdfTabContentState {
         pageDocBounds: _pageDocBounds.isNotEmpty ? _pageDocBounds : null,
         pdfPageSizes: _pdfPageSizes.isNotEmpty ? _pdfPageSizes : null,
         embedEditableData: targetEditableMode,
+        returnCleanBaseBytes: hasPageStructureChange && targetEditableMode,
+        forceCompactBase: _useInMemoryCleanBaseRef && !targetEditableMode,
       );
 
       // Invalidate thumbnail cache and refresh open tab file metadata
@@ -358,13 +360,11 @@ extension _PdfTabContentActions on PdfTabContentState {
         _addedPagesCount = 0;
 
         if (_sessionEditableMode) {
-          final reinspected = await PdfExportService.inspectPdfDocument(
-            finalBytes,
-            prepareCleanBaseForEditable: true,
-          );
-          if (reinspected.hasEditablePayload && reinspected.cleanBaseBytes != null) {
-            _originalBaseBytes = reinspected.cleanBaseBytes;
-            _pendingRestoredBundle = reinspected.bundle;
+          if (exportResult.bundle != null &&
+              !exportResult.bundle!.isEmpty &&
+              exportResult.cleanBaseBytes != null) {
+            _originalBaseBytes = exportResult.cleanBaseBytes;
+            _pendingRestoredBundle = exportResult.bundle;
             _useInMemoryCleanBaseRef = true;
           } else {
             _originalBaseBytes = null;

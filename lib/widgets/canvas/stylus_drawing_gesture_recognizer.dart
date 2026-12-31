@@ -187,7 +187,7 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
       if (activeTool != EditorTool.pen) {
         onStylusDrawStarted?.call();
       }
-      controller.startStroke(docPos, pressure);
+      controller.startStroke(docPos, pressure, strokeWidth: activeStrokeWidth);
     }
   }
 
@@ -332,7 +332,7 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
       } else if (isOneShot || activeTool == EditorTool.shape) {
         controller.updateShape(docPos);
       } else {
-        controller.addStrokePoint(docPos, event.pressure);
+        controller.addStrokePoint(docPos, event.pressure, strokeWidth: activeStrokeWidth);
       }
     } else if (event is PointerCancelEvent) {
       if (_pendingTouchDecision) {

@@ -18,7 +18,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   final PdfScannerService _scannerService = PdfScannerService.instance;
   bool _hasPermission = false;
   bool _isChecking = true;
-  EditorSettings _editorSettings = const EditorSettings();
+  EditorSettings _editorSettings = EditorSettingsService.settingsNotifier.value;
   List<String> _hiddenFolders = [];
 
   @override
@@ -28,7 +28,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     _checkPermission();
     _loadHiddenFolders();
     EditorSettingsService.loadSettings().then((s) {
-      if (mounted) setState(() => _editorSettings = s);
+      if (mounted && !identical(s, _editorSettings)) {
+        setState(() => _editorSettings = s);
+      }
     });
   }
 
@@ -158,16 +160,16 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
             ),
           ),
           const SizedBox(height: 12),
-          LatexOperatorsCard(
-            editorSettings: _editorSettings,
-            onSettingsUpdated: _updateEditorSettings,
-          ),
-          const SizedBox(height: 12),
           AnnotationPersistenceModeCard(
             selectedMode: _editorSettings.annotationPersistenceMode,
             onModeSelected: (mode) => _updateEditorSettings(
               _editorSettings.copyWith(annotationPersistenceMode: mode),
             ),
+          ),
+          const SizedBox(height: 12),
+          LatexOperatorsCard(
+            editorSettings: _editorSettings,
+            onSettingsUpdated: _updateEditorSettings,
           ),
           const SizedBox(height: 24),
           const SettingsSectionHeader(title: 'Storage & Maintenance', icon: Icons.storage_rounded),

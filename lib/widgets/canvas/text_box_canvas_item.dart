@@ -213,13 +213,6 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
     widget.onUpdate(newText, _position, _fontSize, _width);
   }
 
-  void _deleteFromToolbar() {
-    if (_isDeleting) return;
-    _isDeleting = true;
-    _focusNode.unfocus();
-    widget.onDelete();
-  }
-
   void _startLayoutDrag() {
     _dragOrigPosition = _position;
     _dragOrigWidth = widget.textBox.width ?? _width;
@@ -372,7 +365,6 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
           ? Colors.white.withValues(alpha: 0.06)
           : Colors.black.withValues(alpha: 0.04);
       final hintColor = isLightInk ? Colors.white54 : Colors.black38;
-      final mutedColor = isLightInk ? Colors.white60 : Colors.black45;
       final editingWidth = widget.textBox.isLatex
           ? math.max(_width, 300.0)
           : _width;
@@ -474,44 +466,6 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                     ),
                   ),
                 ],
-                const Spacer(),
-                Tooltip(
-                  message: 'Delete',
-                  child: InkWell(
-                    canRequestFocus: false,
-                    borderRadius: BorderRadius.circular(4),
-                    onTap: _deleteFromToolbar,
-                    child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: Icon(
-                        Icons.delete_outline_rounded,
-                        size: 16,
-                        color: mutedColor,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 2),
-                Tooltip(
-                  message: 'Done',
-                  child: InkWell(
-                    canRequestFocus: false,
-                    borderRadius: BorderRadius.circular(4),
-                    onTap: _commitAndFinish,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: widget.textBox.color.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: 15,
-                        color: widget.textBox.color,
-                      ),
-                    ),
-                  ),
-                ),
               ],
             ),
             if (widget.textBox.isLatex) ...[

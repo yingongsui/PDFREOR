@@ -129,6 +129,7 @@ typedef _TextAnnSig = (
 
 class DrawingController extends ChangeNotifier {
   static const int _maxUndoHistory = 120;
+  static const int _maxRetainedDeletedImageBytes = 32 * 1024 * 1024; // 32 MB
   static const double _minStrokePointDistanceSq = 0.1225; // ~0.35 doc px
 
   final List<DrawingStroke> _strokes = [];
@@ -156,8 +157,15 @@ class DrawingController extends ChangeNotifier {
 
   // Active stroke / shape currently being drawn
   List<StrokePoint>? _activeStrokePoints;
+  final List<StrokePathBatch> _activePathBatches = [];
+  double? _activePathBaseWidth;
+  double? _activeBucketWidth;
   Offset? _activeShapeStart;
   Offset? _activeShapeEnd;
+
+  // Transient stroke drag state rendered on the active layer (zero Picture re-record)
+  String? _draggingStrokeId;
+  Offset _draggingStrokeOffset = Offset.zero;
   bool _isDirty = false;
   int _mutationVersion = 0;
   List<_StrokeSig> _baseStrokes = const [];
@@ -195,6 +203,10 @@ class DrawingController extends ChangeNotifier {
       _findById(_textAnnotations, id, (ta) => ta.id);
 
   List<StrokePoint>? get activeStrokePoints => _activeStrokePoints;
+  List<StrokePathBatch> get activeStrokeBatches => _activePathBatches;
+  double? get activePathBaseWidth => _activePathBaseWidth;
+  String? get draggingStrokeId => _draggingStrokeId;
+  Offset get draggingStrokeOffset => _draggingStrokeOffset;
   Offset? get activeShapeStart => _activeShapeStart;
   Offset? get activeShapeEnd => _activeShapeEnd;
 
@@ -355,11 +367,61 @@ class DrawingController extends ChangeNotifier {
     _isDirty = !_matchesSavedBaseline();
   }
 
+  void _enforceDeletedImageMemoryCap(ListQueue<_UndoAction> queue) {
+    final activeImageIds = {for (final img in _images) img.id};
+    int totalBytes = 0;
+    int removeImageCount = 0;
+    for (final action in queue) {
+      if (action.type == _UndoActionType.removeImage) {
+        final entry = action.data as _RemovedEntry;
+        final img = entry.item as DrawnImage;
+        if (!activeImageIds.contains(img.id)) {
+          totalBytes += img.imageBytes.lengthInBytes;
+          removeImageCount++;
+        }
+      }
+    }
+    if (totalBytes <= _maxRetainedDeletedImageBytes || removeImageCount <= 1) {
+      return;
+    }
+    final toRemove = <_UndoAction>[];
+    final evictedImageIds = <String>{};
+    for (final action in queue) {
+      if (totalBytes <= _maxRetainedDeletedImageBytes || removeImageCount <= 1) {
+        break;
+      }
+      if (action.type == _UndoActionType.removeImage) {
+        final entry = action.data as _RemovedEntry;
+        final img = entry.item as DrawnImage;
+        if (!activeImageIds.contains(img.id)) {
+          totalBytes -= img.imageBytes.lengthInBytes;
+          removeImageCount--;
+          toRemove.add(action);
+          evictedImageIds.add(img.id);
+        }
+      }
+    }
+    if (evictedImageIds.isNotEmpty) {
+      for (final action in queue) {
+        if (action.type == _UndoActionType.addImage &&
+            evictedImageIds.contains((action.data as DrawnImage).id)) {
+          toRemove.add(action);
+        }
+      }
+    }
+    for (final action in toRemove) {
+      queue.remove(action);
+    }
+  }
+
   void _pushUndo(_UndoAction action) {
     _redoHistory.clear();
     _undoHistory.add(action);
     if (_undoHistory.length > _maxUndoHistory) {
       _undoHistory.removeFirst();
+    }
+    if (action.type == _UndoActionType.removeImage) {
+      _enforceDeletedImageMemoryCap(_undoHistory);
     }
   }
 
@@ -399,35 +461,70 @@ class DrawingController extends ChangeNotifier {
 
   // --- STROKE DRAWING ---
 
-  void startStroke(Offset point, double pressure) {
+  void _resetActivePathBatches({double? baseWidth}) {
+    _activePathBatches.clear();
+    _activeBucketWidth = null;
+    _activePathBaseWidth = baseWidth;
+  }
+
+  void startStroke(Offset point, double pressure, {double? strokeWidth}) {
     _activeShapeStart = null;
     _activeShapeEnd = null;
     _activeStrokePoints = [
       StrokePoint(offset: point, pressure: pressure > 0 ? pressure : 1.0),
     ];
+    _resetActivePathBatches(baseWidth: strokeWidth);
     _notifyActiveOnly();
   }
 
-  void addStrokePoint(Offset point, double pressure) {
+  void addStrokePoint(Offset point, double pressure, {double? strokeWidth}) {
     final active = _activeStrokePoints;
     if (active == null) return;
     if (active.isNotEmpty &&
         (point - active.last.offset).distanceSquared < _minStrokePointDistanceSq) {
       return;
     }
-    active.add(
-      StrokePoint(offset: point, pressure: pressure > 0 ? pressure : 1.0),
-    );
+    final nextPoint = StrokePoint(offset: point, pressure: pressure > 0 ? pressure : 1.0);
+    if (active.isNotEmpty) {
+      final baseW = strokeWidth ?? _activePathBaseWidth;
+      if (baseW != null) {
+        if (_activePathBaseWidth != baseW) {
+          _resetActivePathBatches(baseWidth: baseW);
+          _activePathBatches.addAll(
+            DrawingStroke.buildStrokePathBatches([...active, nextPoint], baseW),
+          );
+          if (_activePathBatches.isNotEmpty) {
+            _activeBucketWidth = _activePathBatches.last.strokeWidth;
+          }
+        } else {
+          final p1 = active.last;
+          final bucketW = DrawingStroke.computeSegmentBucketWidth(p1, nextPoint, baseW);
+          if (_activePathBatches.isEmpty || _activeBucketWidth != bucketW) {
+            final path = Path()
+              ..moveTo(p1.offset.dx, p1.offset.dy)
+              ..lineTo(nextPoint.offset.dx, nextPoint.offset.dy);
+            _activePathBatches.add(StrokePathBatch(bucketW, path));
+            _activeBucketWidth = bucketW;
+          } else {
+            _activePathBatches.last.path.lineTo(nextPoint.offset.dx, nextPoint.offset.dy);
+          }
+        }
+      }
+    }
+    active.add(nextPoint);
     _notifyActiveOnly();
   }
 
   void endStroke(Color color, double strokeWidth, int pageNumber) {
     if (_activeStrokePoints != null && _activeStrokePoints!.isNotEmpty) {
+      final canReuseBatches =
+          _activePathBaseWidth == strokeWidth && _activePathBatches.isNotEmpty;
       final stroke = DrawingStroke(
         points: List.from(_activeStrokePoints!),
         color: color,
         strokeWidth: strokeWidth,
         pageNumber: pageNumber,
+        precomputedPathBatches: canReuseBatches ? List.of(_activePathBatches) : null,
       );
       _strokes.add(stroke);
       _pushUndo(_UndoAction(_UndoActionType.addStroke, stroke));
@@ -435,12 +532,14 @@ class DrawingController extends ChangeNotifier {
       _recomputeDirty();
     }
     _activeStrokePoints = null;
+    _resetActivePathBatches();
     _notifyBothLayers();
   }
 
   void cancelActiveStroke() {
     if (_activeStrokePoints != null) {
       _activeStrokePoints = null;
+      _resetActivePathBatches();
       _notifyActiveOnly();
     }
   }
@@ -604,6 +703,46 @@ class DrawingController extends ChangeNotifier {
     ));
     _recomputeDirty();
     notifyListeners();
+  }
+
+  void beginStrokeDrag(String strokeId) {
+    final stroke = findStrokeById(strokeId);
+    if (stroke == null) return;
+    if (_draggingStrokeId == strokeId && _draggingStrokeOffset == Offset.zero) {
+      return;
+    }
+    _draggingStrokeId = strokeId;
+    _draggingStrokeOffset = Offset.zero;
+    _markSavedPageDirty(stroke.pageNumber);
+    _notifyBothLayers();
+  }
+
+  void updateStrokeDrag(Offset totalDelta) {
+    if (_draggingStrokeId == null) return;
+    if (_draggingStrokeOffset == totalDelta) return;
+    _draggingStrokeOffset = totalDelta;
+    _notifyActiveOnly();
+  }
+
+  void endStrokeDrag() {
+    final strokeId = _draggingStrokeId;
+    final totalDelta = _draggingStrokeOffset;
+    if (strokeId == null) return;
+    _draggingStrokeId = null;
+    _draggingStrokeOffset = Offset.zero;
+    final stroke = findStrokeById(strokeId);
+    if (stroke != null) {
+      if (totalDelta != Offset.zero) {
+        stroke.translate(totalDelta);
+        _pushUndo(_UndoAction(
+          _UndoActionType.modifyStrokeMove,
+          _StrokeMoveChange(stroke, totalDelta),
+        ));
+        _recomputeDirty();
+      }
+      _markSavedPageDirty(stroke.pageNumber);
+    }
+    _notifyBothLayers();
   }
 
   void deleteStroke(String id) {
@@ -958,6 +1097,9 @@ class DrawingController extends ChangeNotifier {
 
   void undo() {
     if (_undoHistory.isEmpty) return;
+    if (_draggingStrokeId != null) {
+      endStrokeDrag();
+    }
     final action = _undoHistory.removeLast();
     _redoHistory.add(action);
     if (_redoHistory.length > _maxUndoHistory) {
@@ -968,6 +1110,9 @@ class DrawingController extends ChangeNotifier {
 
   void redo() {
     if (_redoHistory.isEmpty) return;
+    if (_draggingStrokeId != null) {
+      endStrokeDrag();
+    }
     final action = _redoHistory.removeLast();
     _undoHistory.add(action);
     if (_undoHistory.length > _maxUndoHistory) {
@@ -985,6 +1130,9 @@ class DrawingController extends ChangeNotifier {
     _undoHistory.clear();
     _redoHistory.clear();
     _activeStrokePoints = null;
+    _resetActivePathBatches();
+    _draggingStrokeId = null;
+    _draggingStrokeOffset = Offset.zero;
     _activeShapeStart = null;
     _activeShapeEnd = null;
     _captureSavedBaseline();
@@ -1019,6 +1167,9 @@ class DrawingController extends ChangeNotifier {
     _undoHistory.clear();
     _redoHistory.clear();
     _activeStrokePoints = null;
+    _resetActivePathBatches();
+    _draggingStrokeId = null;
+    _draggingStrokeOffset = Offset.zero;
     _activeShapeStart = null;
     _activeShapeEnd = null;
     _captureSavedBaseline();

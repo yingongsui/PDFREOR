@@ -466,7 +466,7 @@ class AboutSettingsCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Version 3.5.0',
+                    'Version 3.5.1',
                     style: TextStyle(
                       fontSize: 13,
                       color: theme.colorScheme.onSurfaceVariant,

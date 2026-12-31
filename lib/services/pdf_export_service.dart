@@ -17,6 +17,18 @@ import 'latex_rasterizer.dart';
 import 'pdf_image_optimizer.dart';
 import 'png_encoder.dart';
 
+class PdfExportResult {
+  final Uint8List pdfBytes;
+  final Uint8List? cleanBaseBytes;
+  final PersistedAnnotationsBundle? bundle;
+
+  const PdfExportResult({
+    required this.pdfBytes,
+    this.cleanBaseBytes,
+    this.bundle,
+  });
+}
+
 class PdfInspectResult {
   final bool hasEditablePayload;
   final PersistedAnnotationsBundle? bundle;
@@ -69,6 +81,40 @@ class PdfExportService {
     List<Rect>? pageDocBounds,
     List<Size>? pdfPageSizes,
     bool embedEditableData = false,
+    bool forceCompactBase = false,
+  }) async {
+    final result = await buildExportResult(
+      baseBytes: baseBytes,
+      drawingController: drawingController,
+      viewportWidth: viewportWidth,
+      textBoxFont: textBoxFont,
+      deletedZeroIndexedPages: deletedZeroIndexedPages,
+      addedPagesCount: addedPagesCount,
+      pageSpacing: pageSpacing,
+      pageDocBounds: pageDocBounds,
+      pdfPageSizes: pdfPageSizes,
+      embedEditableData: embedEditableData,
+      forceCompactBase: forceCompactBase,
+    );
+    return result.pdfBytes;
+  }
+
+  /// Same as [buildExportBytes], optionally returning the emitted editable bundle
+  /// and clean pre-annotation base bytes directly from the worker isolate so callers
+  /// skip a redundant post-save PDF re-parse.
+  static Future<PdfExportResult> buildExportResult({
+    required Uint8List baseBytes,
+    required DrawingController drawingController,
+    required double viewportWidth,
+    required AppFontFamily textBoxFont,
+    List<int> deletedZeroIndexedPages = const [],
+    int addedPagesCount = 0,
+    double pageSpacing = 4.0,
+    List<Rect>? pageDocBounds,
+    List<Size>? pdfPageSizes,
+    bool embedEditableData = false,
+    bool returnCleanBaseBytes = false,
+    bool forceCompactBase = false,
   }) async {
     final hasLatex = drawingController.textBoxes.any(
       (tb) => tb.isLatex && tb.text.trim().isNotEmpty,
@@ -252,6 +298,8 @@ class PdfExportService {
       preRasterizedFallbacks: preRasterizedFallbacks,
       optimizedImages: optimizedImages,
       embedEditableData: embedEditableData,
+      returnCleanBaseBytes: returnCleanBaseBytes,
+      forceCompactBase: forceCompactBase,
     );
 
     var workerResult = await Isolate.run(() => runPdfExportWorker(payload));
@@ -268,7 +316,11 @@ class PdfExportService {
       workerResult = await Isolate.run(() => runPdfExportWorker(payload));
     }
 
-    return workerResult.pdfBytes ?? Uint8List(0);
+    return PdfExportResult(
+      pdfBytes: workerResult.pdfBytes ?? Uint8List(0),
+      cleanBaseBytes: workerResult.cleanBaseBytes,
+      bundle: workerResult.bundle,
+    );
   }
 
   static Future<RasterizedBitmapDto?> _rasterizeFallbackText(FallbackRequest req) async {
@@ -448,10 +500,7 @@ class PdfExportService {
         final stripped = PdfEditableLayerHelper.stripAnnotationStreams(doc);
         final removed = PdfEditableLayerHelper.removeAnnotationAttachments(doc);
         if (stripped || removed) {
-          geom.configurePdfSaveStructure(
-            doc,
-            disableIncrementalUpdate: fileBytes.length <= 25 * 1024 * 1024,
-          );
+          geom.configureInMemoryCleanSaveStructure(doc);
           cleanBaseBytes = doc.saveAsBytesSync();
         } else {
           cleanBaseBytes = fileBytes;
@@ -524,7 +573,8 @@ class PdfExportService {
     List<Size>? pdfPageSizes,
     bool embedEditableData = false,
   }) async {
-    final finalBytes = await buildExportBytes(
+    final result = await exportToFileWithResult(
+      file: file,
       baseBytes: baseBytes,
       drawingController: drawingController,
       viewportWidth: viewportWidth,
@@ -535,7 +585,37 @@ class PdfExportService {
       pdfPageSizes: pdfPageSizes,
       embedEditableData: embedEditableData,
     );
-    await atomicWriteBytes(file, finalBytes);
-    return finalBytes;
+    return result.pdfBytes;
+  }
+
+  static Future<PdfExportResult> exportToFileWithResult({
+    required File file,
+    required Uint8List baseBytes,
+    required DrawingController drawingController,
+    required double viewportWidth,
+    required AppFontFamily textBoxFont,
+    List<int> deletedZeroIndexedPages = const [],
+    int addedPagesCount = 0,
+    List<Rect>? pageDocBounds,
+    List<Size>? pdfPageSizes,
+    bool embedEditableData = false,
+    bool returnCleanBaseBytes = false,
+    bool forceCompactBase = false,
+  }) async {
+    final result = await buildExportResult(
+      baseBytes: baseBytes,
+      drawingController: drawingController,
+      viewportWidth: viewportWidth,
+      textBoxFont: textBoxFont,
+      deletedZeroIndexedPages: deletedZeroIndexedPages,
+      addedPagesCount: addedPagesCount,
+      pageDocBounds: pageDocBounds,
+      pdfPageSizes: pdfPageSizes,
+      embedEditableData: embedEditableData,
+      returnCleanBaseBytes: returnCleanBaseBytes,
+      forceCompactBase: forceCompactBase,
+    );
+    await atomicWriteBytes(file, result.pdfBytes);
+    return result;
   }
 }

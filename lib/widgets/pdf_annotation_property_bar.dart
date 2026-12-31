@@ -149,16 +149,17 @@ class PdfAnnotationPropertyBar extends StatelessWidget {
         child: TapRegion(
           groupId: kEditableElementRegionGroup,
           child: Material(
-            elevation: 8,
-            borderRadius: BorderRadius.circular(16),
-            color: theme.colorScheme.surface,
-            shadowColor: Colors.black45,
+            elevation: 10,
+            borderRadius: BorderRadius.circular(20),
+            color: theme.colorScheme.surface.withValues(alpha: 0.97),
+            shadowColor: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.5 : 0.2),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.28),
+                  width: 1.1,
                 ),
               ),
               child: SingleChildScrollView(

@@ -144,16 +144,17 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
             widget.isEraserActive);
 
     final toolbarCard = Material(
-        elevation: 6,
-        shadowColor: Colors.black38,
+        elevation: 8,
+        shadowColor: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.5 : 0.18),
         borderRadius: BorderRadius.circular(28),
-        color: theme.colorScheme.surface.withValues(alpha: 0.95),
+        color: theme.colorScheme.surface.withValues(alpha: 0.96),
         child: Container(
           width: toolbarWidth,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(28),
             border: Border.all(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+              width: 1.0,
             ),
           ),
           child: _isCollapsed
@@ -178,11 +179,17 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
                       screenSize: screenSize,
                       child: Container(
                         width: toolbarWidth,
-                        height: 28,
+                        height: 24,
                         alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(vertical: 4),
                         color: Colors.transparent,
-                        child: const Icon(Icons.drag_handle_rounded, size: 20, color: Colors.grey),
+                        child: Container(
+                          width: 22,
+                          height: 3.5,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
                       ),
                     ),
 

@@ -49,8 +49,9 @@ class SavedLayerPictureCache {
 
   PagePictureEntry? _recordPageEntry(
     List<DrawnTextAnnotation>? pageAnnotations,
-    List<DrawingStroke>? pageStrokes,
-  ) {
+    List<DrawingStroke>? pageStrokes, {
+    String? excludedStrokeId,
+  }) {
     Rect? bounds;
     void expand(Rect r) {
       bounds = bounds == null ? r : bounds!.expandToInclude(r);
@@ -63,6 +64,7 @@ class SavedLayerPictureCache {
     }
     if (pageStrokes != null) {
       for (final st in pageStrokes) {
+        if (st.id == excludedStrokeId) continue;
         if (st.points.isNotEmpty) {
           expand(st.getBounds().inflate(st.strokeWidth + 8.0));
         }
@@ -101,7 +103,7 @@ class SavedLayerPictureCache {
 
     if (pageStrokes != null) {
       for (final st in pageStrokes) {
-        if (st.points.isEmpty) continue;
+        if (st.id == excludedStrokeId || st.points.isEmpty) continue;
         if (st.points.length == 1) {
           _dotPaint.color = st.color;
           final p = st.points.first;
@@ -122,6 +124,7 @@ class SavedLayerPictureCache {
   }
 
   Map<int, PagePictureEntry> getOrBuild(DrawingController controller) {
+    final excludedStrokeId = controller.draggingStrokeId;
     final fullRebuild =
         !identical(_builtForController, controller) ||
         _builtEpoch != controller.savedEpoch;
@@ -154,6 +157,7 @@ class SavedLayerPictureCache {
         final entry = _recordPageEntry(
           annotationsByPage[pageNumber],
           strokesByPage[pageNumber],
+          excludedStrokeId: excludedStrokeId,
         );
         if (entry != null) {
           nextEntries[pageNumber] = entry;
@@ -193,6 +197,7 @@ class SavedLayerPictureCache {
       final entry = _recordPageEntry(
         annotationsByPage[pageNumber],
         strokesByPage[pageNumber],
+        excludedStrokeId: excludedStrokeId,
       );
       if (entry != null) {
         _entries[pageNumber] = entry;
@@ -303,7 +308,8 @@ class SavedAnnotationsPainter extends CustomPainter {
     }
 
     final selectedStroke = controller.findStrokeById(selectedStrokeId);
-    if (selectedStroke != null) {
+    if (selectedStroke != null &&
+        selectedStroke.id != controller.draggingStrokeId) {
       for (final batch in selectedStroke.getPathBatches()) {
         _selectionGlowPaint.strokeWidth = batch.strokeWidth + 10.0;
         canvas.drawPath(batch.path, _selectionGlowPaint);
@@ -348,11 +354,12 @@ class ActiveAnnotationPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final hasStroke = controller.activeStrokePoints != null &&
-        controller.activeStrokePoints!.isNotEmpty;
+    final activePoints = controller.activeStrokePoints;
+    final hasStroke = activePoints != null && activePoints.isNotEmpty;
     final hasShape = controller.activeShapeStart != null &&
         controller.activeShapeEnd != null;
-    if (!hasStroke && !hasShape) {
+    final draggingStroke = controller.findStrokeById(controller.draggingStrokeId);
+    if (!hasStroke && !hasShape && draggingStroke == null) {
       return;
     }
 
@@ -362,13 +369,53 @@ class ActiveAnnotationPainter extends CustomPainter {
       canvas.transform(tc.value.storage);
     }
 
-    if (hasStroke) {
-      paintStrokePoints(
-        canvas,
-        controller.activeStrokePoints!,
-        currentColor,
-        currentStrokeWidth,
+    if (draggingStroke != null && draggingStroke.points.isNotEmpty) {
+      final dragOffset = controller.draggingStrokeOffset;
+      canvas.save();
+      canvas.translate(dragOffset.dx, dragOffset.dy);
+      if (draggingStroke.points.length == 1) {
+        final p = draggingStroke.points.first;
+        final r = math.max(0.5, (draggingStroke.strokeWidth * p.pressure) * 0.5);
+        _activeDotPaint.color = draggingStroke.color;
+        canvas.drawCircle(p.offset, r, _activeDotPaint);
+      } else {
+        final batches = draggingStroke.getPathBatches();
+        for (final batch in batches) {
+          _selectionGlowPaint.strokeWidth = batch.strokeWidth + 10.0;
+          canvas.drawPath(batch.path, _selectionGlowPaint);
+        }
+        _activeStrokePaint.color = draggingStroke.color;
+        for (final batch in batches) {
+          _activeStrokePaint.strokeWidth = batch.strokeWidth;
+          canvas.drawPath(batch.path, _activeStrokePaint);
+        }
+      }
+      final bounds = draggingStroke
+          .getBounds()
+          .inflate(6.0 + draggingStroke.strokeWidth * 0.5);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(bounds, const Radius.circular(8)),
+        _selectionBoxPaint,
       );
+      canvas.restore();
+    }
+
+    if (hasStroke) {
+      final batches = controller.activeStrokeBatches;
+      if (batches.isNotEmpty && controller.activePathBaseWidth == currentStrokeWidth) {
+        _activeStrokePaint.color = currentColor;
+        for (final batch in batches) {
+          _activeStrokePaint.strokeWidth = batch.strokeWidth;
+          canvas.drawPath(batch.path, _activeStrokePaint);
+        }
+      } else {
+        paintStrokePoints(
+          canvas,
+          activePoints,
+          currentColor,
+          currentStrokeWidth,
+        );
+      }
     }
 
     if (hasShape) {
