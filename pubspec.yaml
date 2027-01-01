@@ -2,7 +2,7 @@ name: pdfreor
 description: "A fast, responsive PDF reader and annotation editor for desktop."
 publish_to: 'none'
 
-version: 1.6.1+1601
+version: 1.6.1+1610
 
 environment:
   sdk: ^3.14.0
