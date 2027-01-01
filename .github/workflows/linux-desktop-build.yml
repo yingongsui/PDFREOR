@@ -119,15 +119,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
-          TAG="desktop-v${VERSION}"
-          TITLE="PDFREOR-DESKTOP v${VERSION}"
+          RAW_VERSION=$(sed -n 's/^version: *\([^[:space:]]*\).*/\1/p' pubspec.yaml | tr -d '\r')
+          VERSION="${RAW_VERSION%%+*}"
+          if [[ "$RAW_VERSION" == *"+"* ]]; then
+            BUILD_NUMBER="${RAW_VERSION#*+}"
+            TAG="desktop-v${VERSION}(${BUILD_NUMBER})"
+            TITLE="PDFREOR-DESKTOP v${VERSION}(${BUILD_NUMBER})"
+          else
+            TAG="desktop-v${VERSION}"
+            TITLE="PDFREOR-DESKTOP v${VERSION}"
+          fi
 
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            for attempt in 1 2 3; do
+              REMOTE_TAG_SHA=$(git ls-remote --tags origin "refs/tags/${TAG}" | awk '{print $1}' | head -n 1)
+              if [ "$REMOTE_TAG_SHA" = "${{ github.sha }}" ]; then
+                break
+              fi
+              if git push --force origin "HEAD:refs/tags/${TAG}"; then
+                break
+              fi
+              sleep 3
+            done
+          else
             gh release create "$TAG" \
               --target "${{ github.sha }}" \
               --title "$TITLE" \
-              --notes "Desktop builds for PDFREOR v${VERSION}." || true
+              --notes "Desktop builds for PDFREOR v${RAW_VERSION}." || true
           fi
 
           for attempt in 1 2 3; do

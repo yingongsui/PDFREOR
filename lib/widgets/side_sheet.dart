@@ -2,8 +2,26 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+/// Shared entrance/exit transition for floating right-side windows.
+Widget buildFloatingPanelTransition(Animation<double> animation, Widget child) {
+  return FadeTransition(
+    opacity: animation,
+    child: SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(0.06, 0.0),
+        end: Offset.zero,
+      ).animate(animation),
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.96, end: 1.0).animate(animation),
+        alignment: Alignment.centerRight,
+        child: child,
+      ),
+    ),
+  );
+}
+
 /// Shows a desktop-friendly rounded floating window anchored near the right edge.
-/// Shared by Settings, Sort Options, Reorder Operators, and PDF Thumbnails.
+/// Shared by Settings, Sort Options, and Reorder Operators.
 Future<T?> showRightSideSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -48,20 +66,7 @@ Future<T?> showRightSideSheet<T>({
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0.06, 0.0),
-            end: Offset.zero,
-          ).animate(curved),
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-            alignment: Alignment.centerRight,
-            child: child,
-          ),
-        ),
-      );
+      return buildFloatingPanelTransition(curved, child);
     },
   );
 }
@@ -100,17 +105,6 @@ class RightSideSheetPanel extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final media = MediaQuery.of(context);
-    final screenSize = media.size;
-    final margin = screenSize.width < 520 ? 10.0 : outerMargin;
-    final availableWidth = math.max(0.0, screenSize.width - margin * 2);
-    final availableHeight = math.max(
-      0.0,
-      screenSize.height - media.padding.vertical - margin * 2,
-    );
-    final panelWidth = math.min(maxWidth, availableWidth);
-    final resolvedMaxHeight = maxHeight != null
-        ? math.min(maxHeight!, availableHeight)
-        : availableHeight;
     final radius = BorderRadius.circular(cornerRadius);
     final effectiveBg = backgroundColor ??
         (isDark ? const Color(0xFF161B22) : const Color(0xFFF8FAFD));
@@ -182,50 +176,69 @@ class RightSideSheetPanel extends StatelessWidget {
       color: colorScheme.outlineVariant.withValues(alpha: isDark ? 0.26 : 0.38),
     );
 
-    return Container(
-      width: panelWidth,
-      height: fitContent ? null : resolvedMaxHeight,
-      constraints: fitContent
-          ? BoxConstraints(maxHeight: resolvedMaxHeight)
-          : null,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.14),
-            blurRadius: 32,
-            offset: const Offset(0, 12),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fallbackMargin = media.size.width < 520 ? 10.0 : outerMargin;
+        final availableWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : math.max(0.0, media.size.width - fallbackMargin * 2);
+        final availableHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : math.max(
+                0.0,
+                media.size.height - media.padding.vertical - fallbackMargin * 2,
+              );
+        final panelWidth = math.min(maxWidth, availableWidth);
+        final resolvedMaxHeight = maxHeight != null
+            ? math.min(maxHeight!, availableHeight)
+            : availableHeight;
+
+        return Container(
+          width: panelWidth,
+          height: fitContent ? null : resolvedMaxHeight,
+          constraints: fitContent
+              ? BoxConstraints(maxHeight: resolvedMaxHeight)
+              : null,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.14),
+                blurRadius: 32,
+                offset: const Offset(0, 12),
+              ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.06),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+          child: Material(
+            color: effectiveBg,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(color: borderColor, width: 1.0),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: fitContent ? MainAxisSize.min : MainAxisSize.max,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                bodyDivider,
+                if (fitContent)
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: child,
+                  )
+                else
+                  Expanded(child: child),
+              ],
+            ),
           ),
-        ],
-      ),
-      child: Material(
-        color: effectiveBg,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(color: borderColor, width: 1.0),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: fitContent ? MainAxisSize.min : MainAxisSize.max,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            bodyDivider,
-            if (fitContent)
-              Flexible(
-                fit: FlexFit.loose,
-                child: child,
-              )
-            else
-              Expanded(child: child),
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
 }

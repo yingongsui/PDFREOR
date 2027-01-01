@@ -22,19 +22,37 @@ class PdfViewerScreen extends StatefulWidget {
   State<PdfViewerScreen> createState() => _PdfViewerScreenState();
 }
 
-class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingObserver {
+class _PdfViewerScreenState extends State<PdfViewerScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const int _maxMountedCleanTabs = 3;
 
   final Map<String, GlobalKey<PdfTabContentState>> _tabKeys = {};
   final LinkedHashSet<String> _activatedTabPaths = LinkedHashSet<String>();
   final ValueNotifier<(int, int)> _pageInfoNotifier = ValueNotifier<(int, int)>((1, 1));
 
+  late final AnimationController _thumbnailsAnimController;
+  late final CurvedAnimation _thumbnailsCurve;
+  bool _isThumbnailsOpen = false;
   bool _isBackHandling = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _thumbnailsAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    _thumbnailsCurve = CurvedAnimation(
+      parent: _thumbnailsAnimController,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _thumbnailsAnimController.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed && mounted) {
+        setState(() {});
+      }
+    });
     if (widget.file != null &&
         PdfTabManager.instance.activeFile?.path != widget.file!.path) {
       PdfTabManager.instance.openTab(widget.file!);
@@ -48,6 +66,8 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
     WidgetsBinding.instance.removeObserver(this);
     ReadingProgressService.instance.flush().ignore();
     PdfTabManager.instance.removeListener(_onTabManagerChanged);
+    _thumbnailsCurve.dispose();
+    _thumbnailsAnimController.dispose();
     _pageInfoNotifier.dispose();
     super.dispose();
   }
@@ -95,31 +115,21 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
     }
   }
 
-  void _openThumbnailsSidebar() {
+  void _toggleThumbnailsSidebar() {
     final activeFile = PdfTabManager.instance.activeFile;
     if (activeFile == null) return;
-    final activeState = _tabKeys[activeFile.path]?.currentState;
-    final currentInfo = _pageInfoNotifier.value;
-    final totalPages = activeState?.pagesCount ?? currentInfo.$2;
-    final currentPage = activeState?.currentPage ?? currentInfo.$1;
+    if (_isThumbnailsOpen) {
+      _closeThumbnailsSidebar();
+    } else {
+      setState(() => _isThumbnailsOpen = true);
+      _thumbnailsAnimController.forward();
+    }
+  }
 
-    showRightSideSheet<void>(
-      context: context,
-      barrierLabel: 'Close Thumbnails',
-      builder: (dialogContext) {
-        return PdfThumbnailsSidebar(
-          file: activeFile,
-          totalPages: totalPages,
-          currentPage: currentPage,
-          onPageSelected: (pageNumber) {
-            activeState?.jumpToPage(pageNumber);
-            _pageInfoNotifier.value = (pageNumber, totalPages);
-            Navigator.of(dialogContext).pop();
-          },
-          onClose: () => Navigator.of(dialogContext).pop(),
-        );
-      },
-    );
+  void _closeThumbnailsSidebar() {
+    if (!_isThumbnailsOpen) return;
+    setState(() => _isThumbnailsOpen = false);
+    _thumbnailsAnimController.reverse();
   }
 
   Future<void> _closeTab(int index) async {
@@ -191,6 +201,10 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
         !hw.isAltPressed &&
         !hw.isShiftPressed &&
         key == LogicalKeyboardKey.escape) {
+      if (_isThumbnailsOpen) {
+        _closeThumbnailsSidebar();
+        return KeyEventResult.handled;
+      }
       final tabState = _activeTabState;
       if (tabState != null && tabState.isFindBarVisible) {
         tabState.closeFindBar();
@@ -458,11 +472,13 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
             Padding(
               padding: const EdgeInsets.only(left: 4, right: 12),
               child: InkWell(
-                onTap: _openThumbnailsSidebar,
+                onTap: _toggleThumbnailsSidebar,
                 borderRadius: BorderRadius.circular(8),
                 child: _buildAppBarPill(
                   theme: theme,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.8),
+                  backgroundColor: _isThumbnailsOpen
+                      ? theme.colorScheme.primary.withValues(alpha: 0.18)
+                      : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.8),
                   icon: Icons.auto_stories_outlined,
                   iconSpacing: 6,
                   label: ValueListenableBuilder<(int, int)>(
@@ -494,28 +510,94 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
             ),
           ),
         ),
-        body: IndexedStack(
-          index: activeIdx.clamp(0, math.max(0, tabs.length - 1)),
+        body: Stack(
           children: [
-            for (int i = 0; i < tabs.length; i++)
-              _activatedTabPaths.contains(tabs[i].path)
-                  ? PdfTabContent(
-                      key: _tabKeys.putIfAbsent(tabs[i].path, () => GlobalKey<PdfTabContentState>()),
-                      file: tabs[i],
-                      isActive: i == activeIdx,
-                      onDirtyChanged: () {
-                        if (mounted) setState(() {});
-                      },
-                      onPageInfoChanged: (current, total) {
-                        if (i == PdfTabManager.instance.activeIndex) {
-                          _onPageInfoChanged(current, total);
-                        }
-                      },
-                      onFindVisibilityChanged: () {
-                        if (mounted) setState(() {});
-                      },
-                    )
-                  : const SizedBox.shrink(),
+            Positioned.fill(
+              child: IndexedStack(
+                index: activeIdx.clamp(0, math.max(0, tabs.length - 1)),
+                children: [
+                  for (int i = 0; i < tabs.length; i++)
+                    _activatedTabPaths.contains(tabs[i].path)
+                        ? PdfTabContent(
+                            key: _tabKeys.putIfAbsent(
+                              tabs[i].path,
+                              () => GlobalKey<PdfTabContentState>(),
+                            ),
+                            file: tabs[i],
+                            isActive: i == activeIdx,
+                            onDirtyChanged: () {
+                              if (mounted) setState(() {});
+                            },
+                            onPageInfoChanged: (current, total) {
+                              if (i == PdfTabManager.instance.activeIndex) {
+                                _onPageInfoChanged(current, total);
+                              }
+                            },
+                            onFindVisibilityChanged: () {
+                              if (mounted) setState(() {});
+                            },
+                          )
+                        : const SizedBox.shrink(),
+                ],
+              ),
+            ),
+            if (activeFile != null &&
+                (_isThumbnailsOpen ||
+                    _thumbnailsAnimController.status != AnimationStatus.dismissed)) ...[
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !_isThumbnailsOpen,
+                  child: FadeTransition(
+                    opacity: _thumbnailsCurve,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _closeThumbnailsSidebar,
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.18),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !_isThumbnailsOpen,
+                  child: Padding(
+                    padding: EdgeInsets.all(
+                      MediaQuery.sizeOf(context).width < 520
+                          ? 10.0
+                          : RightSideSheetPanel.outerMargin,
+                    ),
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: buildFloatingPanelTransition(
+                        _thumbnailsCurve,
+                        ValueListenableBuilder<(int, int)>(
+                          valueListenable: _pageInfoNotifier,
+                          builder: (context, info, _) {
+                            final activeState = _tabKeys[activeFile.path]?.currentState;
+                            final totalPages = activeState?.pagesCount ?? info.$2;
+                            final currentPage = activeState?.currentPage ?? info.$1;
+                            return PdfThumbnailsSidebar(
+                              key: ValueKey('thumbnails_sidebar_${activeFile.path}'),
+                              file: activeFile,
+                              totalPages: totalPages,
+                              currentPage: currentPage,
+                              onPageSelected: (pageNumber) {
+                                activeState?.jumpToPage(pageNumber);
+                                _pageInfoNotifier.value = (pageNumber, totalPages);
+                                _closeThumbnailsSidebar();
+                              },
+                              onClose: _closeThumbnailsSidebar,
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
         ),
