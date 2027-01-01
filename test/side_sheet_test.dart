@@ -35,9 +35,20 @@ void main() {
     final panelFinder = find.byType(RightSideSheetPanel);
     expect(panelFinder, findsOneWidget);
     final rect = tester.getRect(panelFinder);
-    expect(rect.right, closeTo(1280.0, 0.5));
+    expect(rect.right, closeTo(1280.0 - RightSideSheetPanel.outerMargin, 0.5));
+    expect(rect.top, closeTo(RightSideSheetPanel.outerMargin, 0.5));
+    expect(rect.bottom, closeTo(800.0 - RightSideSheetPanel.outerMargin, 0.5));
     expect(rect.width, closeTo(460.0, 0.5));
     expect(find.text('Editor & Annotation'), findsOneWidget);
+
+    final panelMaterial = tester.widget<Material>(
+      find.descendant(of: panelFinder, matching: find.byType(Material)).first,
+    );
+    final shape = panelMaterial.shape as RoundedRectangleBorder;
+    expect(
+      shape.borderRadius,
+      BorderRadius.circular(RightSideSheetPanel.cornerRadius),
+    );
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
@@ -81,8 +92,11 @@ void main() {
     final panelFinder = find.byType(RightSideSheetPanel);
     expect(panelFinder, findsOneWidget);
     final rect = tester.getRect(panelFinder);
-    expect(rect.right, closeTo(1280.0, 0.5));
+    expect(rect.right, closeTo(1280.0 - RightSideSheetPanel.outerMargin, 0.5));
     expect(rect.width, closeTo(460.0, 0.5));
+    // Compact floating window hugs its content instead of stretching full height.
+    expect(rect.top, greaterThan(RightSideSheetPanel.outerMargin));
+    expect(rect.bottom, lessThan(800.0 - RightSideSheetPanel.outerMargin));
     expect(find.text('Folder Sorting'), findsOneWidget);
     expect(find.text('File Sorting'), findsOneWidget);
 

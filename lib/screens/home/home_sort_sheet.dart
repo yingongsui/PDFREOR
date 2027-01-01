@@ -49,49 +49,53 @@ Future<void> showHomeSortOptionsSheet(
         icon: Icons.tune_rounded,
         title: 'Sort Options',
         maxWidth: 460.0,
+        fitContent: true,
         onClose: () => Navigator.of(sheetContext).pop(),
         child: StatefulBuilder(
           builder: (context, setSheetState) {
-            return ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              children: [
-                const SettingsSectionHeader(
-                  title: 'Folder Sorting',
-                  icon: Icons.folder_rounded,
-                ),
-                const SizedBox(height: 8),
-                SettingsCard(
-                  padding: const EdgeInsets.all(12),
-                  child: _SortOptionGrid<FolderSortType>(
-                    options: _folderSortOptions,
-                    current: currentFolderSort,
-                    onSelected: (val) {
-                      currentFolderSort = val;
-                      onFolderSortChanged(val);
-                      setSheetState(() {});
-                    },
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SettingsSectionHeader(
+                    title: 'Folder Sorting',
+                    icon: Icons.folder_rounded,
                   ),
-                ),
-                const SizedBox(height: 20),
-                const SettingsSectionHeader(
-                  title: 'File Sorting',
-                  icon: Icons.description_rounded,
-                ),
-                const SizedBox(height: 8),
-                SettingsCard(
-                  padding: const EdgeInsets.all(12),
-                  child: _SortOptionGrid<SortType>(
-                    options: _fileSortOptions,
-                    current: currentFileSort,
-                    onSelected: (val) {
-                      currentFileSort = val;
-                      onFileSortChanged(val);
-                      setSheetState(() {});
-                    },
+                  const SizedBox(height: 8),
+                  SettingsCard(
+                    padding: const EdgeInsets.all(10),
+                    child: _SortOptionGrid<FolderSortType>(
+                      options: _folderSortOptions,
+                      current: currentFolderSort,
+                      onSelected: (val) {
+                        currentFolderSort = val;
+                        onFolderSortChanged(val);
+                        setSheetState(() {});
+                      },
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-              ],
+                  const SizedBox(height: 16),
+                  const SettingsSectionHeader(
+                    title: 'File Sorting',
+                    icon: Icons.description_rounded,
+                  ),
+                  const SizedBox(height: 8),
+                  SettingsCard(
+                    padding: const EdgeInsets.all(10),
+                    child: _SortOptionGrid<SortType>(
+                      options: _fileSortOptions,
+                      current: currentFileSort,
+                      onSelected: (val) {
+                        currentFileSort = val;
+                        onFileSortChanged(val);
+                        setSheetState(() {});
+                      },
+                    ),
+                  ),
+                ],
+              ),
             );
           },
         ),

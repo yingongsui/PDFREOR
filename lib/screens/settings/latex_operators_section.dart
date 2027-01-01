@@ -103,6 +103,7 @@ class LatexOperatorsCard extends StatelessWidget {
           icon: Icons.swap_vert_rounded,
           title: 'Reorder Operators',
           maxWidth: 460.0,
+          maxHeight: 760.0,
           onClose: () => Navigator.of(ctx).pop(),
           child: StatefulBuilder(
             builder: (context, setSheetState) {

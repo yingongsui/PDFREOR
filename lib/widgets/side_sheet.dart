@@ -2,8 +2,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-/// Shows a desktop-friendly panel sliding in from the right edge of the window.
-/// Shared by Settings, Sort Options, and PDF Thumbnails for a unified look and motion.
+/// Shows a desktop-friendly rounded floating window anchored near the right edge.
+/// Shared by Settings, Sort Options, Reorder Operators, and PDF Thumbnails.
 Future<T?> showRightSideSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -13,22 +13,30 @@ Future<T?> showRightSideSheet<T>({
     context: context,
     barrierDismissible: true,
     barrierLabel: barrierLabel,
-    barrierColor: Colors.black.withValues(alpha: 0.28),
+    barrierColor: Colors.black.withValues(alpha: 0.24),
     transitionDuration: const Duration(milliseconds: 220),
     pageBuilder: (dialogContext, anim1, anim2) {
-      return Align(
-        alignment: Alignment.centerRight,
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () {
-              Navigator.of(dialogContext).maybePop();
-            },
-          },
-          child: Focus(
-            autofocus: true,
-            child: Material(
-              color: Colors.transparent,
-              child: builder(dialogContext),
+      final screenWidth = MediaQuery.sizeOf(dialogContext).width;
+      final outerMargin = screenWidth < 520 ? 10.0 : RightSideSheetPanel.outerMargin;
+
+      return SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(outerMargin),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () {
+                  Navigator.of(dialogContext).maybePop();
+                },
+              },
+              child: Focus(
+                autofocus: true,
+                child: Material(
+                  color: Colors.transparent,
+                  child: builder(dialogContext),
+                ),
+              ),
             ),
           ),
         ),
@@ -40,23 +48,35 @@ Future<T?> showRightSideSheet<T>({
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-      return SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(1.0, 0.0),
-          end: Offset.zero,
-        ).animate(curved),
-        child: child,
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.06, 0.0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+            alignment: Alignment.centerRight,
+            child: child,
+          ),
+        ),
       );
     },
   );
 }
 
-/// Shared visual container and header chrome for right-side slide-out panels.
+/// Shared floating rounded-rectangle window container and header chrome.
 class RightSideSheetPanel extends StatelessWidget {
+  static const double outerMargin = 16.0;
+  static const double cornerRadius = 20.0;
+
   final IconData icon;
   final String title;
   final Widget? titleBadge;
   final double maxWidth;
+  final double? maxHeight;
+  final bool fitContent;
   final VoidCallback onClose;
   final Widget child;
   final Color? backgroundColor;
@@ -67,6 +87,8 @@ class RightSideSheetPanel extends StatelessWidget {
     required this.title,
     this.titleBadge,
     this.maxWidth = 420.0,
+    this.maxHeight,
+    this.fitContent = false,
     required this.onClose,
     required this.child,
     this.backgroundColor,
@@ -77,90 +99,131 @@ class RightSideSheetPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final screenSize = MediaQuery.sizeOf(context);
-    final panelWidth = math.min(maxWidth, screenSize.width * 0.92);
+    final media = MediaQuery.of(context);
+    final screenSize = media.size;
+    final margin = screenSize.width < 520 ? 10.0 : outerMargin;
+    final availableWidth = math.max(0.0, screenSize.width - margin * 2);
+    final availableHeight = math.max(
+      0.0,
+      screenSize.height - media.padding.vertical - margin * 2,
+    );
+    final panelWidth = math.min(maxWidth, availableWidth);
+    final resolvedMaxHeight = maxHeight != null
+        ? math.min(maxHeight!, availableHeight)
+        : availableHeight;
+    final radius = BorderRadius.circular(cornerRadius);
     final effectiveBg = backgroundColor ??
-        (isDark ? const Color(0xFF13171D) : const Color(0xFFF6F8FC));
+        (isDark ? const Color(0xFF161B22) : const Color(0xFFF8FAFD));
+    final borderColor =
+        colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.65);
 
-    return Material(
-      color: effectiveBg,
-      child: Container(
-        width: panelWidth,
-        height: screenSize.height,
-        decoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 12, 12),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: colorScheme.primary.withValues(alpha: isDark ? 0.20 : 0.12),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              icon,
+              size: 18,
+              color: colorScheme.primary,
             ),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.48 : 0.16),
-              blurRadius: 24,
-              offset: const Offset(-6, 0),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          left: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Unified Header Bar
-              Container(
-                padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-                color: colorScheme.surface,
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        icon,
-                        size: 19,
-                        color: colorScheme.primary,
-                      ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                      color: colorScheme.onSurface,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.1,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          if (titleBadge != null) ...[
-                            const SizedBox(width: 8),
-                            titleBadge!,
-                          ],
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      tooltip: 'Close',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: onClose,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              const Divider(height: 1),
-              Expanded(child: child),
-            ],
+                if (titleBadge != null) ...[
+                  const SizedBox(width: 8),
+                  titleBadge!,
+                ],
+              ],
+            ),
           ),
+          const SizedBox(width: 8),
+          IconButton(
+            icon: const Icon(Icons.close_rounded, size: 18),
+            tooltip: 'Close',
+            visualDensity: VisualDensity.compact,
+            style: IconButton.styleFrom(
+              backgroundColor: colorScheme.surfaceContainerHighest
+                  .withValues(alpha: isDark ? 0.45 : 0.65),
+              foregroundColor: colorScheme.onSurfaceVariant,
+              minimumSize: const Size(32, 32),
+              padding: EdgeInsets.zero,
+              shape: const CircleBorder(),
+            ),
+            onPressed: onClose,
+          ),
+        ],
+      ),
+    );
+
+    final bodyDivider = Divider(
+      height: 1,
+      thickness: 1,
+      color: colorScheme.outlineVariant.withValues(alpha: isDark ? 0.26 : 0.38),
+    );
+
+    return Container(
+      width: panelWidth,
+      height: fitContent ? null : resolvedMaxHeight,
+      constraints: fitContent
+          ? BoxConstraints(maxHeight: resolvedMaxHeight)
+          : null,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.14),
+            blurRadius: 32,
+            offset: const Offset(0, 12),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: effectiveBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: borderColor, width: 1.0),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: fitContent ? MainAxisSize.min : MainAxisSize.max,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            bodyDivider,
+            if (fitContent)
+              Flexible(
+                fit: FlexFit.loose,
+                child: child,
+              )
+            else
+              Expanded(child: child),
+          ],
         ),
       ),
     );

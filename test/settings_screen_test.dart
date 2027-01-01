@@ -11,7 +11,7 @@ void main() {
     expect(PDFREORApp.kDodgerBlue, const Color(0xFF1E90FF));
   });
 
-  testWidgets('SettingsScreen renders Dodger Blue card UI without check icons and shows v1.6.0', (
+  testWidgets('SettingsScreen renders Dodger Blue card UI without check icons and shows v1.6.1', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -62,11 +62,11 @@ void main() {
     expect(find.widgetWithText(SettingsActionButton, 'Add Folder'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('Version 1.6.0'),
+      find.text('Version 1.6.1'),
       300,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('Version 1.6.0'), findsOneWidget);
+    expect(find.text('Version 1.6.1'), findsOneWidget);
     expect(find.textContaining('Stylus palm rejection'), findsNothing);
   });
 

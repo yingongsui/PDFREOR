@@ -55,30 +55,30 @@ class _PdfThumbnailsSidebarState extends State<PdfThumbnailsSidebar> {
     return RightSideSheetPanel(
       icon: Icons.auto_stories_rounded,
       title: 'Thumbnails',
-      maxWidth: 360.0,
-      backgroundColor: theme.colorScheme.surface,
+      maxWidth: 356.0,
+      maxHeight: 860.0,
       onClose: widget.onClose,
       titleBadge: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(
           color: theme.colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
           '${widget.totalPages}',
           style: TextStyle(
             fontSize: 11,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w700,
             color: theme.colorScheme.onPrimaryContainer,
           ),
         ),
       ),
       child: GridView.builder(
         controller: _scrollController,
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: _crossAxisCount,
-          crossAxisSpacing: 10,
+          crossAxisSpacing: 12,
           mainAxisSpacing: 12,
           childAspectRatio: 0.72,
         ),
@@ -123,11 +123,11 @@ class _ThumbnailCard extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-          borderRadius: BorderRadius.circular(8),
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isCurrent
                 ? theme.colorScheme.primary
@@ -137,16 +137,16 @@ class _ThumbnailCard extends StatelessWidget {
           boxShadow: isCurrent
               ? [
                   BoxShadow(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.35),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.30),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
                   ),
                 ]
-              : const [
+              : [
                   BoxShadow(
-                    color: Colors.black12,
-                    blurRadius: 3,
-                    offset: Offset(0, 1),
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
                   ),
                 ],
         ),
@@ -172,21 +172,32 @@ class _ThumbnailCard extends StatelessWidget {
             Positioned(
               left: 0,
               right: 0,
-              bottom: 0,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                decoration: BoxDecoration(
-                  color: isCurrent
-                      ? theme.colorScheme.primary.withValues(alpha: 0.9)
-                      : Colors.black.withValues(alpha: 0.6),
-                ),
-                child: Text(
-                  '$pageNumber',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
+              bottom: 6,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isCurrent
+                        ? theme.colorScheme.primary.withValues(alpha: 0.94)
+                        : Colors.black.withValues(alpha: 0.62),
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black26,
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    '$pageNumber',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                    ),
                   ),
                 ),
               ),

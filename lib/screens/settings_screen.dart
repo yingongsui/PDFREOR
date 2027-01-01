@@ -21,6 +21,7 @@ Future<void> showSettingsSideSheet(
         icon: Icons.settings_rounded,
         title: 'Settings',
         maxWidth: 460.0,
+        maxHeight: 860.0,
         onClose: () => Navigator.of(sheetContext).pop(),
         child: SettingsPanelContent(
           onHiddenFoldersChanged: onHiddenFoldersChanged,
@@ -197,7 +198,7 @@ class _SettingsPanelContentState extends State<SettingsPanelContent> {
           icon: Icons.info_outline_rounded,
         ),
         const SizedBox(height: 8),
-        const AboutSettingsCard(versionLabel: 'Version 1.6.0'),
+        const AboutSettingsCard(versionLabel: 'Version 1.6.1'),
         const SizedBox(height: 24),
       ],
     );
