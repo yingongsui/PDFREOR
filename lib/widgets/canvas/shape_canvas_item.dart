@@ -200,10 +200,10 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
                 behavior: HitTestBehavior.translucent,
                 onPanStart: (_) => _startDrag(),
                 onPanUpdate: (details) {
-                  final deltaDoc = details.delta / _currentScale;
+                  // Directly in document space; details.delta is already in doc units.
                   widget.onUpdate(
-                    widget.shape.start + deltaDoc,
-                    widget.shape.end + deltaDoc,
+                    widget.shape.start + details.delta,
+                    widget.shape.end + details.delta,
                   );
                 },
                 onPanEnd: (_) => _endDrag(),
@@ -290,9 +290,9 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
                 borderWidth: handleBorderWidth,
                 onPanStart: (_) => _startDrag(),
                 onPanUpdate: (details) {
-                  final deltaDoc = details.delta / _currentScale;
+                  // Directly in document space; details.delta is already in doc units.
                   widget.onUpdate(
-                    widget.shape.start + deltaDoc,
+                    widget.shape.start + details.delta,
                     widget.shape.end,
                   );
                 },
@@ -305,10 +305,10 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
                 borderWidth: handleBorderWidth,
                 onPanStart: (_) => _startDrag(),
                 onPanUpdate: (details) {
-                  final deltaDoc = details.delta / _currentScale;
+                  // Directly in document space; details.delta is already in doc units.
                   widget.onUpdate(
                     widget.shape.start,
-                    widget.shape.end + deltaDoc,
+                    widget.shape.end + details.delta,
                   );
                 },
                 onPanEnd: _endDrag,
@@ -349,11 +349,11 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
       borderWidth: borderWidth,
       onPanStart: (_) => _startDrag(),
       onPanUpdate: (details) {
-        final deltaDoc = details.delta / _currentScale;
-        final nextLeft = adjustLeft ? math.min(minX + deltaDoc.dx, maxX - 12.0) : minX;
-        final nextRight = adjustLeft ? maxX : math.max(maxX + deltaDoc.dx, minX + 12.0);
-        final nextTop = adjustTop ? math.min(minY + deltaDoc.dy, maxY - 12.0) : minY;
-        final nextBottom = adjustTop ? maxY : math.max(maxY + deltaDoc.dy, minY + 12.0);
+        // Directly in document space; details.delta is already in doc units.
+        final nextLeft = adjustLeft ? math.min(minX + details.delta.dx, maxX - 12.0) : minX;
+        final nextRight = adjustLeft ? maxX : math.max(maxX + details.delta.dx, minX + 12.0);
+        final nextTop = adjustTop ? math.min(minY + details.delta.dy, maxY - 12.0) : minY;
+        final nextBottom = adjustTop ? maxY : math.max(maxY + details.delta.dy, minY + 12.0);
         widget.onUpdate(Offset(nextLeft, nextTop), Offset(nextRight, nextBottom));
       },
       onPanEnd: _endDrag,

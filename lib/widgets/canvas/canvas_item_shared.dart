@@ -5,8 +5,17 @@ import 'package:flutter/rendering.dart';
 /// TapRegion group id shared by editable elements and the top property bar.
 const String kEditableElementRegionGroup = 'EditableElementRegionGroup';
 
-double canvasScaleFromController(TransformationController? tc) {
-  return (tc?.value.getMaxScaleOnAxis() ?? 1.0).clamp(0.2, 5.0);
+/// Reads the clamped 2D zoom scale from an optional [TransformationController].
+/// Uses the X/Y basis vector lengths directly rather than `getMaxScaleOnAxis()`
+/// so matrices with z=1.0 still report zoom-out scales (< 1.0) accurately.
+double canvasScaleFromController(TransformationController? controller) {
+  final matrix = controller?.value;
+  if (matrix == null) return 1.0;
+  final s = matrix.storage;
+  final scaleX = math.sqrt(s[0] * s[0] + s[1] * s[1]);
+  final scaleY = math.sqrt(s[4] * s[4] + s[5] * s[5]);
+  final scale = math.max(scaleX, scaleY);
+  return (scale > 0 ? scale : 1.0).clamp(0.2, 8.0);
 }
 
 /// A Stack that does not reject hit-testing based on its own box size.

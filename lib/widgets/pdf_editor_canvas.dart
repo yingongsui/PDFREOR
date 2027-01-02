@@ -779,9 +779,6 @@ class _SelectedStrokeDragItemState extends State<_SelectedStrokeDragItem> {
   Offset _totalDelta = Offset.zero;
   bool _dragging = false;
 
-  double get _currentScale =>
-      canvasScaleFromController(widget.transformationController);
-
   void _commitDrag() {
     if (!_dragging) return;
     _dragging = false;
@@ -816,9 +813,9 @@ class _SelectedStrokeDragItemState extends State<_SelectedStrokeDragItem> {
           },
           onPanUpdate: (details) {
             if (!_dragging) return;
-            final docDelta = details.delta / _currentScale;
-            if (docDelta == Offset.zero) return;
-            _totalDelta += docDelta;
+            // Directly in document space; details.delta is already in doc units.
+            if (details.delta == Offset.zero) return;
+            _totalDelta += details.delta;
             widget.onDragUpdate(_totalDelta);
           },
           onPanEnd: (_) => _commitDrag(),

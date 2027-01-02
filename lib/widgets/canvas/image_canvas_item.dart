@@ -162,9 +162,9 @@ class _ImageCanvasItemState extends State<ImageCanvasItem> {
       onTap: _toggleSelection,
       onPanStart: (_) => _startModification(),
       onPanUpdate: (details) {
-        final deltaDoc = details.delta / _currentScale;
+        // Directly in document space; details.delta is already in doc units.
         setState(() {
-          _position += deltaDoc;
+          _position += details.delta;
         });
         widget.onUpdate(_position, _width, _height);
       },
@@ -232,9 +232,9 @@ class _ImageCanvasItemState extends State<ImageCanvasItem> {
             tapRegionGroupId: kEditableElementRegionGroup,
             onPanStart: (_) => _startModification(),
             onPanUpdate: (details) {
-              final deltaDoc = details.delta / _currentScale;
-              final deltaFromX = deltaDoc.dx;
-              final deltaFromY = deltaDoc.dy * aspect;
+              // Directly in document space; details.delta is already in doc units.
+              final deltaFromX = details.delta.dx;
+              final deltaFromY = details.delta.dy * aspect;
               final deltaW =
                   deltaFromX.abs() >= deltaFromY.abs() ? deltaFromX : deltaFromY;
               final minW = math.max(36.0, 16.0 * aspect);
