@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../models/pdf_file_info.dart';
 import 'app_toast.dart';
@@ -107,89 +108,164 @@ class _PdfPageManagerDialogState extends State<PdfPageManagerDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final media = MediaQuery.of(context);
+    final screenSize = media.size;
+    final topBarBottom = media.viewPadding.top + kToolbarHeight + 42.0;
+    final bottomPad = media.viewPadding.bottom;
+    final availableHeight = math.max(
+      260.0,
+      screenSize.height - topBarBottom - bottomPad,
+    );
+    const topGap = 10.0;
+    const bottomGap = 12.0;
+    final maxUsableHeight = math.max(240.0, availableHeight - topGap - bottomGap);
+    final dialogHeight = (availableHeight * 0.95)
+        .clamp(math.min(320.0, maxUsableHeight), maxUsableHeight)
+        .toDouble();
+    final horizontalMargin = screenSize.width >= 900 ? 48.0 : 20.0;
+    final dialogWidth = math.max(
+      280.0,
+      math.min(screenSize.width - horizontalMargin * 2, 1180.0),
+    );
 
-    return AlertDialog(
-      title: Row(
-        children: [
-          const Icon(Icons.auto_stories_rounded),
-          const SizedBox(width: 8),
-          const Text('Manage Pages'),
-          const Spacer(),
-          IconButton.filledTonal(
-            icon: const Icon(Icons.add),
-            tooltip: 'Add Blank Page',
-            onPressed: _addBlankPage,
-          ),
-        ],
+    return Dialog(
+      alignment: Alignment.topCenter,
+      insetPadding: EdgeInsets.fromLTRB(
+        horizontalMargin,
+        topBarBottom + topGap,
+        horizontalMargin,
+        bottomPad + bottomGap,
       ),
-      content: SizedBox(
-        width: double.maxFinite,
-        height: 400,
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Total Pages: ${_currentPages.length} (Original: ${widget.totalPages})',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.auto_stories_rounded),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Manage Pages',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Total Pages: ${_currentPages.length} (Original: ${widget.totalPages})',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    icon: const Icon(Icons.add),
+                    tooltip: 'Add Blank Page',
+                    onPressed: _addBlankPage,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
+            Divider(
+              height: 1,
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+            ),
+            // Responsive Page Grid
             Expanded(
-              child: GridView.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  childAspectRatio: 0.72,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
-                itemCount: _currentPages.length,
-                itemBuilder: (context, index) {
-                  final pageNum = _currentPages[index];
-                  final isNew = pageNum < 0;
-                  final isCurrent = pageNum == widget.currentPage;
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final crossAxisCount = constraints.maxWidth >= 1040
+                        ? 8
+                        : (constraints.maxWidth >= 880
+                            ? 7
+                            : (constraints.maxWidth >= 720
+                                ? 6
+                                : (constraints.maxWidth >= 520 ? 5 : 4)));
+                    return GridView.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: crossAxisCount,
+                        childAspectRatio: 0.72,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                      ),
+                      itemCount: _currentPages.length,
+                      itemBuilder: (context, index) {
+                        final pageNum = _currentPages[index];
+                        final isNew = pageNum < 0;
+                        final isCurrent = pageNum == widget.currentPage;
 
-                  return _PageManagerGridTile(
-                    key: ValueKey('pm_page_$pageNum'),
-                    file: widget.file,
-                    pageNum: pageNum,
-                    isNew: isNew,
-                    isCurrent: isCurrent,
-                    onDelete: () => _deletePage(index),
-                  );
-                },
+                        return _PageManagerGridTile(
+                          key: ValueKey('pm_page_$pageNum'),
+                          file: widget.file,
+                          pageNum: pageNum,
+                          isNew: isNew,
+                          isCurrent: isCurrent,
+                          onDelete: () => _deletePage(index),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+            Divider(
+              height: 1,
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+            ),
+            // Footer actions
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () {
+                      final remainingOriginals =
+                          _currentPages.where((p) => p > 0).toSet();
+                      final deletedOriginalZeroIndexed = <int>[];
+                      for (int i = 0; i < widget.totalPages; i++) {
+                        if (!remainingOriginals.contains(i + 1)) {
+                          deletedOriginalZeroIndexed.add(i);
+                        }
+                      }
+                      final newlyAdded = _currentPages.where((p) => p < 0).length;
+
+                      Navigator.pop(
+                        context,
+                        PageManagerResult(
+                          deletedZeroIndexedPages: deletedOriginalZeroIndexed,
+                          addedPagesCount: newlyAdded,
+                        ),
+                      );
+                    },
+                    child: const Text('Apply Changes'),
+                  ),
+                ],
               ),
             ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final remainingOriginals = _currentPages.where((p) => p > 0).toSet();
-            final deletedOriginalZeroIndexed = <int>[];
-            for (int i = 0; i < widget.totalPages; i++) {
-              if (!remainingOriginals.contains(i + 1)) {
-                deletedOriginalZeroIndexed.add(i);
-              }
-            }
-            final newlyAdded = _currentPages.where((p) => p < 0).length;
-
-            Navigator.pop(
-              context,
-              PageManagerResult(
-                deletedZeroIndexedPages: deletedOriginalZeroIndexed,
-                addedPagesCount: newlyAdded,
-              ),
-            );
-          },
-          child: const Text('Apply Changes'),
-        ),
-      ],
     );
   }
 }
@@ -236,7 +312,7 @@ class _PageManagerGridTile extends StatelessWidget {
                 filePath: file!.path,
                 lastModifiedMillis: file!.lastModified.millisecondsSinceEpoch,
                 pageNumber: pageNum,
-                targetWidth: 200.0,
+                targetWidth: 300.0,
                 cacheWidth: 260,
                 spinnerSize: 16,
                 fallbackBuilder: (_) => Center(child: _buildPlaceholder(theme)),
@@ -258,8 +334,8 @@ class _PageManagerGridTile extends StatelessWidget {
               child: Text(
                 isNew ? 'Blank' : 'Page $pageNum',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: isCurrent ? theme.colorScheme.onPrimary : Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 11,
                 ),
