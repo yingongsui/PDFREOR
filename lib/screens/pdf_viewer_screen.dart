@@ -3,8 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../models/pdf_file_info.dart';
+import '../services/editor_settings_service.dart';
 import '../services/pdf_tab_manager.dart';
 import '../services/reading_progress_service.dart';
+import '../widgets/app_snackbar.dart';
+import '../widgets/pdf_outline_sidebar.dart';
 import '../widgets/pdf_thumbnails_sidebar.dart';
 import 'viewer/pdf_tab_content.dart';
 import 'viewer/pdf_viewer_tab_bar.dart';
@@ -22,13 +25,12 @@ class PdfViewerScreen extends StatefulWidget {
 
 class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingObserver {
   static const _stylusChannel = MethodChannel('com.yin.pdfreor/stylus');
-  static const int _maxMountedCleanTabs = 3;
 
   final Map<String, GlobalKey<PdfTabContentState>> _tabKeys = {};
   final LinkedHashSet<String> _activatedTabPaths = LinkedHashSet<String>();
   final ValueNotifier<(int, int)> _pageInfoNotifier = ValueNotifier<(int, int)>((1, 1));
 
-  bool _isStylusConnectedCache = false;
+  static bool _isStylusConnectedCache = false;
   bool _isBackHandling = false;
 
   @override
@@ -114,6 +116,47 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
     }
   }
 
+  void _showFloatingRightPanel(Widget Function(BuildContext dialogContext) builder) {
+    final topBarBottom = MediaQuery.paddingOf(context).top + kToolbarHeight + 42.0;
+
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: Colors.black.withValues(alpha: 0.22),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (dialogContext, anim1, anim2) {
+        return Padding(
+          padding: EdgeInsets.only(top: topBarBottom),
+          child: Align(
+            alignment: Alignment.topRight,
+            child: Material(
+              color: Colors.transparent,
+              child: builder(dialogContext),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (context, anim1, anim2, child) {
+        final curved = CurvedAnimation(parent: anim1, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0.18, 0.0),
+              end: Offset.zero,
+            ).animate(curved),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+              alignment: Alignment.centerRight,
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _openThumbnailsSidebar() {
     final activeFile = PdfTabManager.instance.activeFile;
     if (activeFile == null) return;
@@ -122,40 +165,45 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
     final totalPages = activeState?.pagesCount ?? currentInfo.$2;
     final currentPage = activeState?.currentPage ?? currentInfo.$1;
 
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Close',
-      barrierColor: Colors.black26,
-      transitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (dialogContext, anim1, anim2) {
-        return Align(
-          alignment: Alignment.centerRight,
-          child: Material(
-            color: Colors.transparent,
-            child: PdfThumbnailsSidebar(
-              file: activeFile,
-              totalPages: totalPages,
-              currentPage: currentPage,
-              onPageSelected: (pageNumber) {
-                activeState?.jumpToPage(pageNumber);
-                _pageInfoNotifier.value = (pageNumber, totalPages);
-                Navigator.of(dialogContext).pop();
-              },
-              onClose: () => Navigator.of(dialogContext).pop(),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (context, anim1, anim2, child) {
-        return SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(1.0, 0.0),
-            end: Offset.zero,
-          ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(anim1),
-          child: child,
-        );
-      },
+    _showFloatingRightPanel(
+      (dialogContext) => PdfThumbnailsSidebar(
+        file: activeFile,
+        totalPages: totalPages,
+        currentPage: currentPage,
+        onPageSelected: (pageNumber) {
+          activeState?.jumpToPage(pageNumber);
+          _pageInfoNotifier.value = (pageNumber, totalPages);
+          Navigator.of(dialogContext).pop();
+        },
+        onClose: () => Navigator.of(dialogContext).pop(),
+      ),
+    );
+  }
+
+  void _openOutlineSidebar() {
+    final activeFile = PdfTabManager.instance.activeFile;
+    if (activeFile == null) return;
+    final activeState = _tabKeys[activeFile.path]?.currentState;
+    if (activeState == null || !activeState.hasOutline) {
+      showAppSnackBar(
+        context,
+        'No table of contents in this PDF',
+        icon: Icons.menu_book_rounded,
+      );
+      return;
+    }
+
+    final currentPage = activeState.currentPage;
+    _showFloatingRightPanel(
+      (dialogContext) => PdfOutlineSidebar(
+        nodes: activeState.outlineNodes,
+        currentPage: currentPage,
+        onNodeSelected: (node) {
+          activeState.goToOutlineNode(node);
+          Navigator.of(dialogContext).pop();
+        },
+        onClose: () => Navigator.of(dialogContext).pop(),
+      ),
     );
   }
 
@@ -231,12 +279,14 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
     _activatedTabPaths.removeWhere((p) => !currentPaths.contains(p));
 
     // Evict least-recently-used clean background tab viewers to cap native bitmap memory
-    if (_activatedTabPaths.length > _maxMountedCleanTabs) {
+    final maxMountedCleanTabs =
+        EditorSettingsService.settingsNotifier.value.maxMountedCleanTabs;
+    if (_activatedTabPaths.length > maxMountedCleanTabs) {
       final cleanPaths = _activatedTabPaths.where((p) {
         final isDirty = _tabKeys[p]?.currentState?.hasUnsavedChanges ?? false;
         return !isDirty;
       }).toList();
-      int excess = cleanPaths.length - _maxMountedCleanTabs;
+      int excess = cleanPaths.length - maxMountedCleanTabs;
       for (final candidate in cleanPaths) {
         if (excess <= 0) break;
         if (candidate == activeFile?.path) continue;
@@ -446,13 +496,17 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
             ),
           ],
           bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(40),
+            preferredSize: const Size.fromHeight(42),
             child: PdfViewerTabBar(
               tabs: tabs,
               activeIndex: activeIdx,
               isTabDirty: (file) =>
                   _tabKeys[file.path]?.currentState?.hasUnsavedChanges ?? false,
+              hasOutline: (file) =>
+                  _tabKeys[file.path]?.currentState?.hasKnownOutline ??
+                  (ReadingProgressService.instance.getHasOutline(file.path) ?? false),
               onSelectTab: (index) => PdfTabManager.instance.setActiveIndex(index),
+              onActiveTabTap: (_) => _openOutlineSidebar(),
               onCloseTab: _closeTab,
             ),
           ),
@@ -475,6 +529,9 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> with WidgetsBindingOb
                         }
                       },
                       onSearchVisibilityChanged: (_) {
+                        if (mounted) setState(() {});
+                      },
+                      onOutlineChanged: () {
                         if (mounted) setState(() {});
                       },
                     )

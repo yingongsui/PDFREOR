@@ -46,6 +46,11 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
         @Volatile
         private var initialPdfConsumed = false
 
+        @Volatile
+        private var activeIntentChannel: MethodChannel? = null
+
+        private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
         // Process-scoped executor so external PDF resolution survives Activity
         // destruction while the cached FlutterEngine stays alive.
         private val intentExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -174,6 +179,7 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
 
         val iChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, INTENT_CHANNEL)
         intentChannel = iChannel
+        activeIntentChannel = iChannel
 
         iChannel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -246,7 +252,9 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                                         Log.e("PdfReorClipboard", "Error reading clipboard image: $e")
                                     }
                                     runOnUiThread {
-                                        result.success(compacted)
+                                        if (!isDestroyed && stylusChannel != null) {
+                                            result.success(compacted)
+                                        }
                                     }
                                 }
                             } catch (e: java.util.concurrent.RejectedExecutionException) {
@@ -279,7 +287,9 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                         bgExecutor.execute {
                             val volumes = collectStorageVolumes()
                             runOnUiThread {
-                                result.success(volumes)
+                                if (!isDestroyed && stylusChannel != null) {
+                                    result.success(volumes)
+                                }
                             }
                         }
                     } catch (e: java.util.concurrent.RejectedExecutionException) {
@@ -464,6 +474,9 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
         inputManager?.unregisterInputDeviceListener(this)
         stylusChannel?.setMethodCallHandler(null)
         intentChannel?.setMethodCallHandler(null)
+        if (activeIntentChannel === intentChannel) {
+            activeIntentChannel = null
+        }
         stylusChannel = null
         intentChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
@@ -480,10 +493,10 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
         try {
             intentExecutor.execute {
                 val resolvedPath = resolvePdfUriToPath(appCtx, uri) ?: return@execute
-                runOnUiThread {
-                    val activeChannel = intentChannel
-                    if ((notifyLive || initialPdfConsumed) && activeChannel != null && !isDestroyed) {
-                        activeChannel.invokeMethod("onOpenExternalPdf", resolvedPath)
+                mainHandler.post {
+                    val liveChannel = activeIntentChannel
+                    if ((notifyLive || initialPdfConsumed) && liveChannel != null) {
+                        liveChannel.invokeMethod("onOpenExternalPdf", resolvedPath)
                     } else {
                         pendingPdfPath = resolvedPath
                     }
@@ -594,13 +607,29 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                     }
                 }
                 if (outTemp.exists() && outTemp.length() > 0L) {
-                    if (destFile.exists()) {
-                        destFile.delete()
-                    }
-                    if (!outTemp.renameTo(destFile)) {
-                        outTemp.copyTo(destFile, overwrite = true)
-                    } else {
+                    if (outTemp.renameTo(destFile)) {
                         renamed = true
+                    } else {
+                        // Avoid deleting a previously valid destFile before verifying copy completion
+                        val backupFile = if (destFile.exists()) {
+                            File(importDir, "$uniqueName.bak")
+                        } else {
+                            null
+                        }
+                        if (backupFile != null) {
+                            if (backupFile.exists()) backupFile.delete()
+                            destFile.renameTo(backupFile)
+                        }
+                        try {
+                            outTemp.copyTo(destFile, overwrite = true)
+                            backupFile?.delete()
+                        } catch (copyErr: Exception) {
+                            if (backupFile != null && backupFile.exists()) {
+                                if (destFile.exists()) destFile.delete()
+                                backupFile.renameTo(destFile)
+                            }
+                            throw copyErr
+                        }
                     }
                     pruneExternalPdfCache(importDir)
                     return destFile.absolutePath

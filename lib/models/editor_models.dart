@@ -188,6 +188,7 @@ class DrawingStroke {
   double strokeWidth;
   final int pageNumber;
   Rect? _cachedBounds;
+  int? _cachedPointsHash;
   List<StrokePathBatch>? _cachedPathBatches;
   double? _cachedForWidth;
 
@@ -207,8 +208,23 @@ class DrawingStroke {
 
   void invalidateBounds() {
     _cachedBounds = null;
+    _cachedPointsHash = null;
     _cachedPathBatches = null;
     _cachedForWidth = null;
+  }
+
+  /// Returns a cached content hash over all stroke points and pressures.
+  int getPointsHash() {
+    final cached = _cachedPointsHash;
+    if (cached != null) return cached;
+    int hash = 17;
+    for (final p in points) {
+      hash = 0x1FFFFFFF & (hash * 31 + (p.offset.dx * 100).round());
+      hash = 0x1FFFFFFF & (hash * 31 + (p.offset.dy * 100).round());
+      hash = 0x1FFFFFFF & (hash * 31 + (p.pressure * 100).round());
+    }
+    _cachedPointsHash = hash;
+    return hash;
   }
 
   /// Returns cached pressure-quantized [Path] batches so rendering avoids looping
@@ -310,6 +326,7 @@ class DrawingStroke {
     if (_cachedBounds != null) {
       _cachedBounds = _cachedBounds!.shift(delta);
     }
+    _cachedPointsHash = null;
     final batches = _cachedPathBatches;
     if (batches != null) {
       _cachedPathBatches = [

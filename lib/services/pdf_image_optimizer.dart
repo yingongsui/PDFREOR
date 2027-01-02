@@ -270,7 +270,7 @@ class PdfImageOptimizer {
         if (!needsDownsample &&
             header != null &&
             header.isPng &&
-            optimized.colorType == 6 &&
+            header.pngInterlace == 0 &&
             optimized.bytes.length >= imageBytes.length) {
           return imageBytes;
         }

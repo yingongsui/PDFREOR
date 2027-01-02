@@ -253,6 +253,7 @@ class StylusDrawingGestureRecognizer extends OneSequenceGestureRecognizer {
           selectedShapeId: selectedShapeId,
           selectedStrokeId: selectedStrokeId,
           selectedImageId: selectedImageId,
+          scale: transformationController?.value.getMaxScaleOnAxis() ?? 1.0,
         )) {
       return;
     }

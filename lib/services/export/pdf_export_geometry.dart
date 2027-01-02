@@ -321,6 +321,7 @@ ResolvedTargetPage? resolveTargetPageByIndex(
   if (newIdx < 0 || newIdx >= doc.pages.count) return null;
   final page = doc.pages[newIdx];
   final bounds = origPageBounds[origIdx];
+  if (bounds.width <= 0 || bounds.height <= 0) return null;
   return (
     newIdx: newIdx,
     page: page,

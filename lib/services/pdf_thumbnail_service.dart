@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart' as pdfrx;
 import 'atomic_file_store.dart';
+import 'png_encoder.dart';
 
 typedef VoidCallbackWithPath = void Function(String filePath);
 
@@ -175,6 +176,19 @@ class PdfThumbnailService {
         pathEpoch == (_generationByPath[filePath] ?? 0);
   }
 
+  /// Synchronously returns cached thumbnail bytes from memory, if already warm.
+  Uint8List? getCachedMemoryThumbnail(
+    String filePath, {
+    int pageNumber = 1,
+    int lastModifiedMillis = 0,
+    double targetWidth = 300.0,
+  }) {
+    final effectiveWidth = _effectiveTargetWidth(pageNumber, targetWidth);
+    final widthKey = effectiveWidth.round();
+    final memKey = '$filePath|$lastModifiedMillis:page:$pageNumber:w:$widthKey';
+    return _getFromMemory(memKey);
+  }
+
   Future<Uint8List?> getThumbnail(
     String filePath, {
     int lastModifiedMillis = 0,
@@ -301,7 +315,7 @@ class PdfThumbnailService {
             format: ui.ImageByteFormat.png,
           );
           if (byteData == null) return null;
-          final bytes = byteData.buffer.asUint8List();
+          final bytes = PngEncoder.byteDataToUint8List(byteData);
 
           if (_isEpochCurrent(filePath, pathEpoch, globalEpoch)) {
             _putInMemory(memKey, bytes);
@@ -344,11 +358,15 @@ class PdfThumbnailService {
     if (dir == null || !await dir.exists()) return;
     try {
       final entries = <({File file, DateTime modified})>[];
+      final now = DateTime.now();
       await for (final entity in dir.list(followLinks: false)) {
         if (entity is File) {
           if (p.basename(entity.path).contains('.tmp.')) {
             try {
-              await entity.delete();
+              final stat = await entity.stat();
+              if (now.difference(stat.modified) > const Duration(seconds: 60)) {
+                await entity.delete();
+              }
             } catch (_) {}
             continue;
           }
@@ -361,10 +379,19 @@ class PdfThumbnailService {
       if (entries.length <= _maxDiskCacheFiles) return;
       entries.sort((a, b) => a.modified.compareTo(b.modified));
       final toDeleteCount = entries.length - _maxDiskCacheFiles;
+      final deletedPaths = <String>{};
       for (int i = 0; i < toDeleteCount; i++) {
         try {
-          await entries[i].file.delete();
+          final target = entries[i].file;
+          await target.delete();
+          deletedPaths.add(target.path);
         } catch (_) {}
+      }
+      if (deletedPaths.isNotEmpty) {
+        _diskCachePathsBySource.removeWhere((_, paths) {
+          paths.removeWhere(deletedPaths.contains);
+          return paths.isEmpty;
+        });
       }
     } catch (_) {}
   }

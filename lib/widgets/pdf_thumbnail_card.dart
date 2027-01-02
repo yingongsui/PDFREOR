@@ -26,7 +26,6 @@ class PdfThumbnailCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dateFormat = _dateFormat;
     final primary = theme.colorScheme.primary;
 
     return Card(
@@ -169,7 +168,7 @@ class PdfThumbnailCard extends StatelessWidget {
                       const Spacer(),
                       Flexible(
                         child: Text(
-                          dateFormat.format(file.lastModified),
+                          _dateFormat.format(file.lastModified),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall?.copyWith(

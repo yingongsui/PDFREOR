@@ -56,7 +56,7 @@ class _SharedPdfThumbnailState extends State<SharedPdfThumbnail> {
   @override
   void initState() {
     super.initState();
-    _loadThumbnail();
+    _loadThumbnail(fromInit: true);
   }
 
   @override
@@ -70,16 +70,44 @@ class _SharedPdfThumbnailState extends State<SharedPdfThumbnail> {
     }
   }
 
-  Future<void> _loadThumbnail() async {
+  Future<void> _loadThumbnail({bool fromInit = false}) async {
     final requestedPath = widget.filePath;
     final requestedModified = widget.lastModifiedMillis;
     final requestedPage = widget.pageNumber;
     final requestedWidth = widget.targetWidth;
 
-    setState(() {
+    final syncHit = PdfThumbnailService.instance.getCachedMemoryThumbnail(
+      requestedPath,
+      pageNumber: requestedPage ?? 1,
+      lastModifiedMillis: requestedModified,
+      targetWidth: requestedWidth,
+    );
+    if (syncHit != null) {
+      if (fromInit) {
+        _bytes = syncHit;
+        _isLoading = false;
+        _hasError = false;
+      } else if (mounted && (_bytes != syncHit || _isLoading || _hasError)) {
+        setState(() {
+          _bytes = syncHit;
+          _isLoading = false;
+          _hasError = false;
+        });
+      }
+      return;
+    }
+
+    if (fromInit) {
+      _bytes = null;
       _isLoading = true;
       _hasError = false;
-    });
+    } else if (mounted) {
+      setState(() {
+        _bytes = null;
+        _isLoading = true;
+        _hasError = false;
+      });
+    }
 
     try {
       final Uint8List? bytes;
@@ -164,7 +192,9 @@ class PdfOpenedBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final colorScheme = Theme.of(context).colorScheme;
+    final primary = colorScheme.primary;
+    final onPrimary = colorScheme.onPrimary;
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 5 : 6,
@@ -186,12 +216,12 @@ class PdfOpenedBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.tab_rounded, size: compact ? 9 : 10, color: Colors.white),
+          Icon(Icons.tab_rounded, size: compact ? 9 : 10, color: onPrimary),
           SizedBox(width: compact ? 2 : 3),
           Text(
             'OPENED',
             style: TextStyle(
-              color: Colors.white,
+              color: onPrimary,
               fontSize: compact ? 9 : 10,
               fontWeight: FontWeight.bold,
               letterSpacing: 0.5,
@@ -233,7 +263,7 @@ class PdfSelectionBadge extends StatelessWidget {
         ),
       ),
       child: isSelected
-          ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+          ? Icon(Icons.check_rounded, size: 16, color: theme.colorScheme.onPrimary)
           : null,
     );
   }

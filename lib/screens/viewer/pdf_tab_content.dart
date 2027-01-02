@@ -38,6 +38,7 @@ class PdfTabContent extends StatefulWidget {
   final VoidCallback? onDirtyChanged;
   final void Function(int currentPage, int totalPages)? onPageInfoChanged;
   final ValueChanged<bool>? onSearchVisibilityChanged;
+  final VoidCallback? onOutlineChanged;
 
   const PdfTabContent({
     super.key,
@@ -46,6 +47,7 @@ class PdfTabContent extends StatefulWidget {
     this.onDirtyChanged,
     this.onPageInfoChanged,
     this.onSearchVisibilityChanged,
+    this.onOutlineChanged,
   });
 
   @override
@@ -152,14 +154,34 @@ class PdfTabContentState extends State<PdfTabContent> {
   bool _isDocumentLoaded = false;
   int _currentPage = 1;
   int _pagesCount = 1;
+  List<pdfrx.PdfOutlineNode> _outlineNodes = const [];
+  bool _outlineLoaded = false;
+  bool? _cachedHasOutline;
   DateTime? _lastButtonDownTime;
   DateTime? _lastButtonToggleTime;
 
   int get currentPage => _currentPage;
   int get pagesCount => _pagesCount;
   bool get isSearchVisible => _isSearchVisible;
+  bool get hasOutline => _outlineNodes.isNotEmpty;
+  bool get hasKnownOutline =>
+      _outlineLoaded ? _outlineNodes.isNotEmpty : (_cachedHasOutline ?? false);
+  List<pdfrx.PdfOutlineNode> get outlineNodes => _outlineNodes;
 
   void jumpToPage(int pageNumber) => _jumpToPage(pageNumber);
+
+  Future<void> goToOutlineNode(pdfrx.PdfOutlineNode node) async {
+    final dest = node.dest;
+    if (dest == null || !_pdfViewerController.isReady) return;
+    await _pdfViewerController.goToDest(dest);
+    if (dest.pageNumber >= 1 && dest.pageNumber <= _pagesCount) {
+      _refresh(() {
+        _currentPage = dest.pageNumber;
+      });
+      ReadingProgressService.instance.saveLastPage(widget.file.path, _currentPage);
+      widget.onPageInfoChanged?.call(_currentPage, _pagesCount);
+    }
+  }
 
   void toggleSearch() {
     if (_isSearchVisible) {
@@ -406,6 +428,7 @@ class PdfTabContentState extends State<PdfTabContent> {
     _transformationController = TransformationController();
     _pdfViewerController.addListener(_onPdfMatrixChanged);
     _initialPageNumber = ReadingProgressService.instance.getLastPage(widget.file.path);
+    _cachedHasOutline = ReadingProgressService.instance.getHasOutline(widget.file.path);
     _currentPage = _initialPageNumber;
     _pagesCount = math.max(1, _initialPageNumber);
     _drawingController = DrawingController();
@@ -419,8 +442,10 @@ class PdfTabContentState extends State<PdfTabContent> {
       _activeTool = EditorTool.pen;
     }
 
+    final initialSettings = EditorSettingsService.settingsNotifier.value;
+    _applyEditorSettings(initialSettings);
     EditorSettingsService.loadSettings().then((s) {
-      if (mounted) {
+      if (mounted && !identical(s, initialSettings)) {
         setState(() {
           _applyEditorSettings(s);
         });
@@ -444,6 +469,9 @@ class PdfTabContentState extends State<PdfTabContent> {
       _isSearchVisible = false;
       widget.onSearchVisibilityChanged?.call(false);
       _isDocumentLoaded = false;
+      _outlineNodes = const [];
+      _outlineLoaded = false;
+      _cachedHasOutline = ReadingProgressService.instance.getHasOutline(widget.file.path);
       _errorMessage = null;
       _isLoading = true;
       _beginInitialDocumentOpen();
@@ -524,6 +552,10 @@ class PdfTabContentState extends State<PdfTabContent> {
   Future<bool> promptSaveIfDirty() => _promptSaveIfDirty();
 
   bool handleBackPress() {
+    if (_oneShotShape != null) {
+      setState(() => _oneShotShape = null);
+      return true;
+    }
     if (_isSearchVisible) {
       _closeSearch();
       return true;

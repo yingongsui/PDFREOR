@@ -20,8 +20,10 @@ class ReadingProgressService {
 
   final LinkedHashMap<String, int> _pageByPath = LinkedHashMap<String, int>();
   final LinkedHashMap<String, double> _zoomByPath = LinkedHashMap<String, double>();
+  final LinkedHashMap<String, bool> _hasOutlineByPath = LinkedHashMap<String, bool>();
   Directory? _storageDirOverride;
   Future<void>? _initFuture;
+  bool _loadFailed = false;
   bool _dirty = false;
   Timer? _debounceTimer;
   Future<void> _writeQueue = Future.value();
@@ -29,6 +31,18 @@ class ReadingProgressService {
   Future<File> _getFile() async {
     final dir = _storageDirOverride ?? await getApplicationDocumentsDirectory();
     return File('${dir.path}/$_fileName');
+  }
+
+  void _trimLru<T>(LinkedHashMap<String, T> map) {
+    while (map.length > _maxEntries) {
+      map.remove(map.keys.first);
+    }
+  }
+
+  void _touchLru<T>(LinkedHashMap<String, T> map, String key, T value) {
+    map.remove(key);
+    map[key] = value;
+    _trimLru(map);
   }
 
   /// Loads persisted reading progress from disk.
@@ -56,9 +70,7 @@ class ReadingProgressService {
                 _pageByPath[entry.key] = page;
               }
             }
-            while (_pageByPath.length > _maxEntries) {
-              _pageByPath.remove(_pageByPath.keys.first);
-            }
+            _trimLru(_pageByPath);
           }
           final rawZooms = decoded['zooms'];
           if (rawZooms is Map<String, dynamic>) {
@@ -72,13 +84,26 @@ class ReadingProgressService {
                 _zoomByPath[entry.key] = zoom;
               }
             }
-            while (_zoomByPath.length > _maxEntries) {
-              _zoomByPath.remove(_zoomByPath.keys.first);
+            _trimLru(_zoomByPath);
+          }
+          final rawOutlines = decoded['outlines'];
+          if (rawOutlines is Map<String, dynamic>) {
+            for (final entry in rawOutlines.entries) {
+              final hasOutline = entry.value;
+              if (entry.key.isNotEmpty &&
+                  hasOutline is bool &&
+                  !_hasOutlineByPath.containsKey(entry.key)) {
+                _hasOutlineByPath[entry.key] = hasOutline;
+              }
             }
+            _trimLru(_hasOutlineByPath);
           }
         }
       }
+      _loadFailed = false;
     } catch (e) {
+      _loadFailed = true;
+      _initFuture = null;
       debugPrint('Error loading reading progress: $e');
     }
   }
@@ -103,11 +128,8 @@ class ReadingProgressService {
         return;
       }
     } else {
-      final prev = _pageByPath.remove(filePath);
-      _pageByPath[filePath] = normalized;
-      while (_pageByPath.length > _maxEntries) {
-        _pageByPath.remove(_pageByPath.keys.first);
-      }
+      final prev = _pageByPath[filePath];
+      _touchLru(_pageByPath, filePath, normalized);
       if (prev == normalized) {
         return;
       }
@@ -138,11 +160,7 @@ class ReadingProgressService {
     if (existing != null && (existing - zoom).abs() < 0.005) {
       return;
     }
-    _zoomByPath.remove(filePath);
-    _zoomByPath[filePath] = zoom;
-    while (_zoomByPath.length > _maxEntries) {
-      _zoomByPath.remove(_zoomByPath.keys.first);
-    }
+    _touchLru(_zoomByPath, filePath, zoom);
 
     _dirty = true;
     if (immediate) {
@@ -150,6 +168,26 @@ class ReadingProgressService {
     } else {
       _schedulePersist();
     }
+  }
+
+  /// Returns cached outline presence for [filePath], or null if never inspected.
+  bool? getHasOutline(String filePath) {
+    if (filePath.isEmpty) return null;
+    final cached = _hasOutlineByPath.remove(filePath);
+    if (cached != null) {
+      _hasOutlineByPath[filePath] = cached;
+    }
+    return cached;
+  }
+
+  /// Persists whether [filePath] contains an embedded PDF outline.
+  void saveHasOutline(String filePath, bool hasOutline) {
+    if (filePath.isEmpty) return;
+    final prev = _hasOutlineByPath[filePath];
+    if (prev == hasOutline) return;
+    _touchLru(_hasOutlineByPath, filePath, hasOutline);
+    _dirty = true;
+    _schedulePersist();
   }
 
   /// Migrates saved reading progress from [oldPath] to [newPath] on rename or move.
@@ -167,6 +205,12 @@ class ReadingProgressService {
       _zoomByPath[newPath] = savedZoom;
       _dirty = true;
     }
+    final savedOutline = _hasOutlineByPath.remove(oldPath);
+    if (savedOutline != null) {
+      _hasOutlineByPath.remove(newPath);
+      _hasOutlineByPath[newPath] = savedOutline;
+      _dirty = true;
+    }
     if (_dirty) {
       _schedulePersist();
     }
@@ -178,6 +222,7 @@ class ReadingProgressService {
     bool changed = false;
     if (_pageByPath.remove(filePath) != null) changed = true;
     if (_zoomByPath.remove(filePath) != null) changed = true;
+    if (_hasOutlineByPath.remove(filePath) != null) changed = true;
     if (changed) {
       _dirty = true;
       _schedulePersist();
@@ -195,10 +240,11 @@ class ReadingProgressService {
   Future<void> flush() {
     _debounceTimer?.cancel();
     _debounceTimer = null;
-    if (!_dirty) return _writeQueue;
+    if (!_dirty || _loadFailed) return _writeQueue;
 
     final pagesSnapshot = Map<String, int>.from(_pageByPath);
     final zoomsSnapshot = Map<String, double>.from(_zoomByPath);
+    final outlinesSnapshot = Map<String, bool>.from(_hasOutlineByPath);
     _dirty = false;
     _writeQueue = _writeQueue.then((_) async {
       try {
@@ -206,6 +252,7 @@ class ReadingProgressService {
         final payload = jsonEncode({
           'pages': pagesSnapshot,
           'zooms': zoomsSnapshot,
+          'outlines': outlinesSnapshot,
         });
         await AtomicFileStore.writeString(file, payload);
       } catch (e) {

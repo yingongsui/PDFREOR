@@ -51,16 +51,9 @@ class PdfTabManager extends ChangeNotifier {
         final restored = <PdfFileInfo>[];
         for (final item in rawList) {
           if (item is Map<String, dynamic>) {
-            final filePath = item['path'] as String? ?? '';
-            if (filePath.isNotEmpty && await File(filePath).exists()) {
-              restored.add(PdfFileInfo(
-                path: filePath,
-                name: item['name'] as String? ?? 'document.pdf',
-                sizeInBytes: (item['sizeInBytes'] as num?)?.toInt() ?? 0,
-                lastModified: item['lastModified'] != null
-                    ? DateTime.fromMillisecondsSinceEpoch((item['lastModified'] as num).toInt())
-                    : DateTime.now(),
-              ));
+            final info = PdfFileInfo.fromJson(item);
+            if (info.path.isNotEmpty && await File(info.path).exists()) {
+              restored.add(info);
             }
           }
         }
@@ -76,6 +69,7 @@ class PdfTabManager extends ChangeNotifier {
             if (missing.isNotEmpty) {
               _openTabs.insertAll(0, missing);
               _activeIndex += missing.length;
+              _persistTabs().ignore();
             }
           }
           notifyListeners();
@@ -91,14 +85,7 @@ class PdfTabManager extends ChangeNotifier {
       final file = await _getFile();
       final data = {
         'activeIndex': _activeIndex,
-        'tabs': _openTabs
-            .map((t) => {
-                  'path': t.path,
-                  'name': t.name,
-                  'sizeInBytes': t.sizeInBytes,
-                  'lastModified': t.lastModified.millisecondsSinceEpoch,
-                })
-            .toList(),
+        'tabs': _openTabs.map((t) => t.toJson()).toList(),
       };
       await AtomicFileStore.writeString(file, jsonEncode(data));
     } catch (e) {
@@ -167,9 +154,21 @@ class PdfTabManager extends ChangeNotifier {
   void renameTab(String oldPath, PdfFileInfo newFile) {
     _mutatedSinceStart = true;
     ReadingProgressService.instance.renamePath(oldPath, newFile.path);
-    final idx = _openTabs.indexWhere((t) => t.path == oldPath);
-    if (idx != -1) {
-      _openTabs[idx] = newFile;
+    final oldIdx = _openTabs.indexWhere((t) => t.path == oldPath);
+    if (oldIdx != -1) {
+      final newIdx = _openTabs.indexWhere((t) => t.path == newFile.path);
+      if (newIdx != -1 && newIdx != oldIdx) {
+        final wasActive = _activeIndex == oldIdx;
+        _openTabs[newIdx] = newFile;
+        _openTabs.removeAt(oldIdx);
+        if (wasActive) {
+          _activeIndex = newIdx > oldIdx ? newIdx - 1 : newIdx;
+        } else if (_activeIndex > oldIdx) {
+          _activeIndex = math.max(0, _activeIndex - 1);
+        }
+      } else {
+        _openTabs[oldIdx] = newFile;
+      }
       notifyListeners();
       _persistTabs().ignore();
     }

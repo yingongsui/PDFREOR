@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'home_dialogs.dart';
 import 'home_models.dart';
 
 void showHomeSortOptionsSheet(
@@ -36,20 +35,16 @@ void showHomeSortOptionsSheet(
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (sheetContext) {
       return StatefulBuilder(
         builder: (context, setSheetState) {
           return SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SheetDragHandle(),
                   Row(
                     children: [
                       Icon(Icons.tune_rounded, color: theme.colorScheme.primary, size: 20),

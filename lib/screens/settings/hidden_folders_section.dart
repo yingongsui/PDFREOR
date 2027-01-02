@@ -79,25 +79,28 @@ class HiddenFoldersCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (hiddenFolders.isNotEmpty) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (hiddenFolders.isNotEmpty)
+                  SettingsActionButton(
+                    onPressed: onClearAll,
+                    icon: Icons.clear_all_rounded,
+                    label: 'Clear All',
+                    variant: SettingsActionVariant.danger,
+                  ),
                 SettingsActionButton(
-                  onPressed: onClearAll,
-                  icon: Icons.clear_all_rounded,
-                  label: 'Clear All',
-                  variant: SettingsActionVariant.danger,
+                  onPressed: onAddFolder,
+                  icon: Icons.create_new_folder_outlined,
+                  label: 'Add Folder',
+                  variant: SettingsActionVariant.primary,
                 ),
-                const SizedBox(width: 8),
               ],
-              SettingsActionButton(
-                onPressed: onAddFolder,
-                icon: Icons.create_new_folder_outlined,
-                label: 'Add Folder',
-                variant: SettingsActionVariant.primary,
-              ),
-            ],
+            ),
           ),
         ],
       ),
@@ -133,17 +136,9 @@ class _HiddenFolderCardTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
         child: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: colorScheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                Icons.folder_off_outlined,
-                size: 18,
-                color: colorScheme.primary,
-              ),
+            const SettingsIconBadge(
+              icon: Icons.folder_off_outlined,
+              iconSize: 18,
             ),
             const SizedBox(width: 10),
             Expanded(

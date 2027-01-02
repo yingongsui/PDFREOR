@@ -356,18 +356,18 @@ class PngEncoder {
               sampleB = b;
               sampleMaxAlpha = a;
             } else {
-              if (a > sampleMaxAlpha) {
-                sampleR = r;
-                sampleG = g;
-                sampleB = b;
-                sampleMaxAlpha = a;
-              }
               if (isSingleSolidColor &&
                   a >= 180 &&
                   ((r - sampleR).abs() > 3 ||
                       (g - sampleG).abs() > 3 ||
                       (b - sampleB).abs() > 3)) {
                 isSingleSolidColor = false;
+              }
+              if (a > sampleMaxAlpha) {
+                sampleR = r;
+                sampleG = g;
+                sampleB = b;
+                sampleMaxAlpha = a;
               }
             }
           }

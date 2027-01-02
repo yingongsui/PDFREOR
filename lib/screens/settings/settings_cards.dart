@@ -69,17 +69,23 @@ class PermissionsSettingsCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: hasPermission
-                      ? Colors.green.withValues(alpha: 0.15)
-                      : Colors.orange.withValues(alpha: 0.15),
+                  color: isChecking
+                      ? theme.colorScheme.surfaceContainerHighest
+                      : (hasPermission
+                          ? Colors.green.withValues(alpha: 0.15)
+                          : Colors.orange.withValues(alpha: 0.15)),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  hasPermission ? 'GRANTED' : 'REQUIRED',
+                  isChecking
+                      ? 'CHECKING'
+                      : (hasPermission ? 'GRANTED' : 'REQUIRED'),
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: hasPermission ? Colors.green.shade800 : Colors.orange.shade900,
+                    color: isChecking
+                        ? theme.colorScheme.onSurfaceVariant
+                        : (hasPermission ? Colors.green.shade800 : Colors.orange.shade900),
                   ),
                 ),
               ),
@@ -91,7 +97,18 @@ class PermissionsSettingsCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              if (!hasPermission)
+              if (isChecking)
+                const SizedBox(
+                  height: 40,
+                  child: Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                )
+              else if (!hasPermission)
                 SettingsActionButton(
                   onPressed: onGrantAccess,
                   icon: Icons.lock_open_rounded,
@@ -152,22 +169,22 @@ class TextBoxFontCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              SettingsIconBadge(icon: Icons.font_download_outlined),
-              SizedBox(width: 12),
+              const SettingsIconBadge(icon: Icons.font_download_outlined),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Text Box Font Style',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
                       'Font family used during input typing and in the saved PDF',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -396,6 +413,173 @@ class AnnotationPersistenceModeCard extends StatelessWidget {
   }
 }
 
+class MemoryPerformanceCard extends StatelessWidget {
+  final int maxMountedCleanTabs;
+  final int perTabMemoryCacheMb;
+  final ValueChanged<int> onMaxTabsChanged;
+  final ValueChanged<int> onCacheMbChanged;
+
+  const MemoryPerformanceCard({
+    super.key,
+    required this.maxMountedCleanTabs,
+    required this.perTabMemoryCacheMb,
+    required this.onMaxTabsChanged,
+    required this.onCacheMbChanged,
+  });
+
+  static const _tabOptions = [3, 5, 8, 10];
+  static const _cacheMbOptions = [32, 64, 96, 128, 192];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final peakMb = maxMountedCleanTabs * perTabMemoryCacheMb;
+    final isHighMemory = peakMb >= 512;
+
+    return SettingsCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const SettingsIconBadge(icon: Icons.memory_rounded),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Memory & Render Cache',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      'Clean tabs kept in memory and per-tab PDF bitmap cache',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Clean Tabs Kept in Memory',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final count in _tabOptions)
+                _SelectableOptionCard(
+                  selected: maxMountedCleanTabs == count,
+                  onTap: () => onMaxTabsChanged(count),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      count == 1 ? '1 tab' : '$count tabs',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: maxMountedCleanTabs == count
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Per-Tab Render Cache',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final mb in _cacheMbOptions)
+                _SelectableOptionCard(
+                  selected: perTabMemoryCacheMb == mb,
+                  onTap: () => onCacheMbChanged(mb),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      '$mb MB',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: perTabMemoryCacheMb == mb
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: isHighMemory
+                  ? Colors.orange.withValues(alpha: 0.12)
+                  : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isHighMemory
+                    ? Colors.orange.withValues(alpha: 0.45)
+                    : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isHighMemory ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
+                  size: 16,
+                  color: isHighMemory
+                      ? Colors.orange.shade800
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isHighMemory
+                        ? 'Peak clean cache: $maxMountedCleanTabs × $perTabMemoryCacheMb MB = $peakMb MB (recommended for 8 GB+ RAM devices)'
+                        : 'Peak clean cache: $maxMountedCleanTabs × $perTabMemoryCacheMb MB = $peakMb MB • Unsaved tabs are never evicted',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: isHighMemory
+                          ? Colors.orange.shade900
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class AboutSettingsCard extends StatelessWidget {
   const AboutSettingsCard({super.key});
 
@@ -466,7 +650,7 @@ class AboutSettingsCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Version 3.5.1',
+                    'Version 3.5.2',
                     style: TextStyle(
                       fontSize: 13,
                       color: theme.colorScheme.onSurfaceVariant,

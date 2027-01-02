@@ -55,9 +55,10 @@ void main() {
     final capsuleFinder = find.byWidgetPredicate(
       (w) =>
           w is Material &&
-          w.color == Colors.green &&
+          w.elevation == 0 &&
           w.shape is RoundedRectangleBorder &&
-          (w.shape as RoundedRectangleBorder).borderRadius == BorderRadius.circular(26),
+          (w.shape as RoundedRectangleBorder).borderRadius == BorderRadius.circular(26) &&
+          (w.shape as RoundedRectangleBorder).side.color == Colors.green.withValues(alpha: 0.40),
     );
     expect(capsuleFinder, findsOneWidget);
 

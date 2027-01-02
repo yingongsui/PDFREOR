@@ -519,7 +519,7 @@ class PdfExportService {
     }
   }
 
-  /// Inspects [file] in a background isolate. Performs a 256 KB streaming marker
+  /// Inspects [file] in a background isolate. Performs a 1 MB streaming marker
   /// check first so large ordinary PDFs skip full-file memory allocation and
   /// Syncfusion parsing entirely.
   static Future<PdfInspectResult> inspectPdfFile(

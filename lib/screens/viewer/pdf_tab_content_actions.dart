@@ -239,7 +239,7 @@ extension _PdfTabContentActions on PdfTabContentState {
       color: _activeColor,
       fontSize: isLatex ? math.max(18.0, _activeFontSize) : _activeFontSize,
       pageNumber: _currentPage,
-      width: isLatex ? 260.0 : 220.0,
+      width: isLatex ? 300.0 : 220.0,
       isLatex: isLatex,
     );
     _drawingController.addTextBox(newBox);
@@ -383,10 +383,10 @@ extension _PdfTabContentActions on PdfTabContentState {
             await _reloadDocumentAfterSave();
           }
         }
-      } else if (!hasPageStructureChange) {
-        // Keep the pre-bake clean base bytes in memory for this open session so
-        // subsequent saves never re-bake flattened annotations on top of disk bytes,
-        // while avoiding tearing down / flashing the PdfViewer.
+      } else {
+        // Keep the pre-bake clean base bytes in memory for this open session (including
+        // when edits arrived during a structural save without reloading) so subsequent
+        // saves never re-apply structural changes or re-bake annotations on top of disk bytes.
         _originalBaseBytes ??= baseBytes;
       }
 

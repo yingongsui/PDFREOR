@@ -172,7 +172,7 @@ class LatexRasterizer {
 
         final ui.Image image = await repaintBoundary.toImage(pixelRatio: pixelRatio);
         try {
-          final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+          final byteData = await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
           if (byteData != null) {
             final rawBytes = PngEncoder.byteDataToUint8List(byteData);
             final hasColorCommand = latex.contains(r'\color') ||

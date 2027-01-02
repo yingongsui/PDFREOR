@@ -438,20 +438,22 @@ class PdfScannerService {
     final results = await Isolate.run(
       () => _scanPathsInBackground(rootPaths, importedSnapshot, hiddenSnapshot),
     );
-    _cachedFiles = List<PdfFileInfo>.from(results);
+    _cachedFiles = results;
     _saveCachedFilesToDisk().ignore();
     return results;
   }
 
   /// Scan a specific user-selected directory in a background isolate.
   Future<List<PdfFileInfo>> scanCustomDirectory(String directoryPath) async {
-    await addCustomFolder(directoryPath);
-    final dir = Directory(directoryPath);
+    final normalized = normalizeFolderPath(directoryPath);
+    if (normalized.isEmpty) return [];
+    final dir = Directory(normalized);
     if (!await dir.exists()) return [];
 
+    await addCustomFolder(normalized);
     final hiddenSnapshot = _hiddenFolders.toList();
     return Isolate.run(
-      () => _scanPathsInBackground([directoryPath], const [], hiddenSnapshot),
+      () => _scanPathsInBackground([normalized], const [], hiddenSnapshot),
     );
   }
 

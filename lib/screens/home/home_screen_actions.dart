@@ -426,7 +426,7 @@ extension _HomeScreenActions on _HomeScreenState {
       try {
         if (isCut) {
           final destPath = p.join(targetDir.path, p.basename(sourcePath));
-          if (destPath != sourcePath) {
+          if (!p.equals(p.normalize(destPath), p.normalize(sourcePath))) {
             String finalDestPath = destPath;
             int counter = 1;
             while (await File(finalDestPath).exists()) {
@@ -465,7 +465,7 @@ extension _HomeScreenActions on _HomeScreenState {
       }
     }
 
-    if (isCut) {
+    if (isCut && successCount > 0 && failedCount == 0) {
       _refresh(() {
         _clipboardFiles.clear();
         _isCutMode = false;

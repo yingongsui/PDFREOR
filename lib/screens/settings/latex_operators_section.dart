@@ -458,6 +458,12 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
               hintText: r'e.g. \vec{v}, \mathbb{R}, \nabla',
               isDense: true,
             ),
+            onSubmitted: (_) {
+              final text = _controller.text.trim();
+              if (text.isNotEmpty) {
+                Navigator.pop(context, text);
+              }
+            },
           ),
           const SizedBox(height: 12),
           ValueListenableBuilder<TextEditingValue>(
@@ -468,7 +474,7 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
                 constraints: const BoxConstraints(minHeight: 38),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.04),
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: theme.colorScheme.outlineVariant),
                 ),
@@ -495,11 +501,13 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
                               color: Colors.amber.shade700,
                             ),
                             const SizedBox(width: 4),
-                            Text(
-                              'Incomplete syntax (snippet still allowed)',
-                              style: TextStyle(
-                                color: Colors.amber.shade700,
-                                fontSize: 11,
+                            Flexible(
+                              child: Text(
+                                'Incomplete syntax (snippet still allowed)',
+                                style: TextStyle(
+                                  color: Colors.amber.shade700,
+                                  fontSize: 11,
+                                ),
                               ),
                             ),
                           ],

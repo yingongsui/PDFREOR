@@ -18,12 +18,15 @@ void showAppSnackBar(
   }
 
   final theme = Theme.of(context);
-  final pillColor = backgroundColor ?? theme.colorScheme.inverseSurface;
-  final foregroundColor = backgroundColor != null
-      ? Colors.white
-      : theme.colorScheme.onInverseSurface;
-  final actionColor = action?.textColor ??
-      (backgroundColor == null ? theme.colorScheme.inversePrimary : Colors.white);
+  final isDark = theme.brightness == Brightness.dark;
+  final accentColor = backgroundColor ?? theme.colorScheme.primary;
+  final pillColor =
+      theme.colorScheme.surface.withValues(alpha: isDark ? 0.94 : 0.97);
+  final foregroundColor = theme.colorScheme.onSurface;
+  final borderColor = backgroundColor != null
+      ? accentColor.withValues(alpha: isDark ? 0.48 : 0.40)
+      : theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.65);
+  final actionColor = action?.textColor ?? accentColor;
 
   messenger.showSnackBar(
     SnackBar(
@@ -40,28 +43,44 @@ void showAppSnackBar(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Material(
             color: pillColor,
-            elevation: 6,
-            shadowColor: Colors.black38,
+            elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(26),
               side: BorderSide(
-                color: foregroundColor.withValues(alpha: 0.12),
-                width: 0.8,
+                color: borderColor,
+                width: 1.0,
               ),
             ),
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                16,
-                10,
+                14,
+                9,
                 action != null ? 8 : 16,
-                10,
+                9,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, color: foregroundColor, size: 18),
-                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: accentColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(icon, color: accentColor, size: 16),
+                    ),
+                    const SizedBox(width: 9),
+                  ] else if (backgroundColor != null) ...[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: accentColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
                   ],
                   Flexible(
                     child: Text(
@@ -72,7 +91,7 @@ void showAppSnackBar(
                       style: TextStyle(
                         color: foregroundColor,
                         fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                         height: 1.25,
                       ),
                     ),

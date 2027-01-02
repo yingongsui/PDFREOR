@@ -14,11 +14,13 @@ extension _PdfTabContentMenus on PdfTabContentState {
       pageBuilder: (dialogContext, anim1, anim2) {
         _contextMenuDialogContext = dialogContext;
         final theme = Theme.of(context);
-        final screenSize = MediaQuery.of(context).size;
+        final screenSize = MediaQuery.sizeOf(context);
         const menuWidth = 240.0;
         const menuHeight = 245.0;
-        final left = screenPos.dx.clamp(16.0, screenSize.width - menuWidth - 16.0);
-        final top = screenPos.dy.clamp(60.0, screenSize.height - menuHeight - 16.0);
+        final maxLeft = math.max(16.0, screenSize.width - menuWidth - 16.0);
+        final maxTop = math.max(60.0, screenSize.height - menuHeight - 16.0);
+        final left = screenPos.dx.clamp(16.0, maxLeft).toDouble();
+        final top = screenPos.dy.clamp(60.0, maxTop).toDouble();
 
         return Stack(
           children: [

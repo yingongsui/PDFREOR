@@ -26,7 +26,6 @@ class PdfListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dateFormat = _dateFormat;
     final primary = theme.colorScheme.primary;
 
     return Card(
@@ -139,7 +138,7 @@ class PdfListTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      dateFormat.format(file.lastModified),
+                      _dateFormat.format(file.lastModified),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.outline,
                       ),

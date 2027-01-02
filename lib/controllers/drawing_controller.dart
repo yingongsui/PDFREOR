@@ -239,15 +239,6 @@ class DrawingController extends ChangeNotifier {
     if (a == null || b == null) return a == b;
     return _near(a, b);
   }
-  static int _strokePointsHash(List<StrokePoint> points) {
-    int hash = 17;
-    for (final p in points) {
-      hash = 0x1FFFFFFF & (hash * 31 + (p.offset.dx * 100).round());
-      hash = 0x1FFFFFFF & (hash * 31 + (p.offset.dy * 100).round());
-      hash = 0x1FFFFFFF & (hash * 31 + (p.pressure * 100).round());
-    }
-    return hash;
-  }
 
   void _captureSavedBaseline() {
     _baseStrokes = [
@@ -258,7 +249,7 @@ class DrawingController extends ChangeNotifier {
           s.points.length,
           s.points.isEmpty ? Offset.zero : s.points.first.offset,
           s.points.isEmpty ? Offset.zero : s.points.last.offset,
-          _strokePointsHash(s.points),
+          s.getPointsHash(),
           s.color.toARGB32(),
           s.strokeWidth,
         ),
@@ -306,7 +297,7 @@ class DrawingController extends ChangeNotifier {
           s.points.length != b.$3 ||
           !_nearOffset(origin, b.$4) ||
           !_nearOffset(end, b.$5) ||
-          _strokePointsHash(s.points) != b.$6 ||
+          s.getPointsHash() != b.$6 ||
           s.color.toARGB32() != b.$7 ||
           !_near(s.strokeWidth, b.$8)) {
         return false;
@@ -556,6 +547,10 @@ class DrawingController extends ChangeNotifier {
       if (pageNumber != null && stroke.pageNumber != pageNumber) continue;
 
       if (_hitTestStroke(stroke, point, radius + stroke.strokeWidth / 2)) {
+        if (_draggingStrokeId == stroke.id) {
+          _draggingStrokeId = null;
+          _draggingStrokeOffset = Offset.zero;
+        }
         _pushUndo(_UndoAction(_UndoActionType.removeStroke, _RemovedEntry(i, stroke)));
         _strokes.removeAt(i);
         _markSavedPageDirty(stroke.pageNumber);
@@ -745,9 +740,25 @@ class DrawingController extends ChangeNotifier {
     _notifyBothLayers();
   }
 
+  void cancelStrokeDrag() {
+    final strokeId = _draggingStrokeId;
+    if (strokeId == null) return;
+    _draggingStrokeId = null;
+    _draggingStrokeOffset = Offset.zero;
+    final stroke = findStrokeById(strokeId);
+    if (stroke != null) {
+      _markSavedPageDirty(stroke.pageNumber);
+    }
+    _notifyBothLayers();
+  }
+
   void deleteStroke(String id) {
     final idx = _strokes.indexWhere((s) => s.id == id);
     if (idx != -1) {
+      if (_draggingStrokeId == id) {
+        _draggingStrokeId = null;
+        _draggingStrokeOffset = Offset.zero;
+      }
       final removed = _strokes.removeAt(idx);
       _pushUndo(_UndoAction(_UndoActionType.removeStroke, _RemovedEntry(idx, removed)));
       _recomputeDirty();
@@ -1098,7 +1109,7 @@ class DrawingController extends ChangeNotifier {
   void undo() {
     if (_undoHistory.isEmpty) return;
     if (_draggingStrokeId != null) {
-      endStrokeDrag();
+      cancelStrokeDrag();
     }
     final action = _undoHistory.removeLast();
     _redoHistory.add(action);
@@ -1111,7 +1122,7 @@ class DrawingController extends ChangeNotifier {
   void redo() {
     if (_redoHistory.isEmpty) return;
     if (_draggingStrokeId != null) {
-      endStrokeDrag();
+      cancelStrokeDrag();
     }
     final action = _redoHistory.removeLast();
     _undoHistory.add(action);

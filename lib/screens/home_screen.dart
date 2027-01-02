@@ -30,7 +30,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _intentChannel = MethodChannel('com.yin.pdfreor/intent');
 
   final PdfScannerService _scannerService = PdfScannerService.instance;
@@ -63,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bootstrapAndScan();
     PdfTabManager.instance.addListener(_onTabStateChanged);
     _intentChannel.setMethodCallHandler(_handleIntentChannelCall);
@@ -149,7 +150,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_hasPermission) {
+      _checkPermissionAndScan();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchDebounceTimer?.cancel();
     _intentChannel.setMethodCallHandler(null);
     PdfTabManager.instance.removeListener(_onTabStateChanged);
@@ -270,9 +279,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
                                   ],
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.menu_book_rounded,
-                                  color: Colors.white,
+                                  color: theme.colorScheme.onPrimary,
                                   size: 20,
                                 ),
                               ),
@@ -381,35 +390,45 @@ class _HomeScreenState extends State<HomeScreen> {
               bottom: 84,
               child: Center(
                 child: Material(
-                  elevation: 6,
-                  borderRadius: BorderRadius.circular(24),
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  shadowColor: Colors.black38,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  elevation: 0,
+                  color: theme.colorScheme.surface.withValues(
+                    alpha: theme.brightness == Brightness.dark ? 0.94 : 0.97,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(26),
+                    side: BorderSide(
+                      color: theme.colorScheme.outlineVariant.withValues(
+                        alpha: theme.brightness == Brightness.dark ? 0.45 : 0.65,
                       ),
+                      width: 1.0,
                     ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.0,
-                            color: theme.colorScheme.primary,
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.0,
+                              color: theme.colorScheme.primary,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 9),
                         Flexible(
                           child: Text(
                             _scanStatusText,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w600,
                               color: theme.colorScheme.onSurface,
                             ),

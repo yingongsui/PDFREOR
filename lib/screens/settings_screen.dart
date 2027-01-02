@@ -190,6 +190,17 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
             onRemoveFolder: _removeHiddenFolder,
             onClearAll: _clearHiddenFolders,
           ),
+          const SizedBox(height: 12),
+          MemoryPerformanceCard(
+            maxMountedCleanTabs: _editorSettings.maxMountedCleanTabs,
+            perTabMemoryCacheMb: _editorSettings.perTabMemoryCacheMb,
+            onMaxTabsChanged: (count) => _updateEditorSettings(
+              _editorSettings.copyWith(maxMountedCleanTabs: count),
+            ),
+            onCacheMbChanged: (mb) => _updateEditorSettings(
+              _editorSettings.copyWith(perTabMemoryCacheMb: mb),
+            ),
+          ),
           const SizedBox(height: 24),
           const SettingsSectionHeader(title: 'About', icon: Icons.info_outline_rounded),
           const SizedBox(height: 8),

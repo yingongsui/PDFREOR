@@ -99,55 +99,51 @@ extension _HomeScreenViews on _HomeScreenState {
             color: theme.colorScheme.primary,
           ),
           const SizedBox(width: 6),
-          Text(
-            '${groupedEntries.length} ${groupedEntries.length == 1 ? 'Folder' : 'Folders'} • ${_filteredFiles.length} PDFs',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurfaceVariant,
+          Expanded(
+            child: Text(
+              '${groupedEntries.length} ${groupedEntries.length == 1 ? 'Folder' : 'Folders'} • ${_filteredFiles.length} PDFs',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
-          const Spacer(),
-          // Fixed-size Collapse All / Expand All Toggle
-          SizedBox(
-            width: 100,
-            height: 28,
-            child: Material(
-              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+          const SizedBox(width: 8),
+          Material(
+            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
               borderRadius: BorderRadius.circular(14),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => _toggleAllFolders(allFolderPaths),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-                    ),
+              onTap: () => _toggleAllFolders(allFolderPaths),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
                   ),
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(width: 4),
-                      Text(
-                        allCollapsed ? 'Expand All' : 'Collapse All',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        allCollapsed ? Icons.unfold_more_rounded : Icons.unfold_less_rounded,
-                        size: 14,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      allCollapsed ? 'Expand All' : 'Collapse All',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
-                      const SizedBox(width: 8),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      allCollapsed ? Icons.unfold_more_rounded : Icons.unfold_less_rounded,
+                      size: 14,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
                 ),
               ),
             ),

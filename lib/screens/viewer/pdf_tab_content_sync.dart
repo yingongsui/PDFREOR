@@ -432,10 +432,21 @@ extension _PdfTabContentSync on PdfTabContentState {
     _lastReportedZoom = controller.currentZoom;
     _isDocumentLoaded = true;
     final actualPage = controller.pageNumber ?? targetPage;
+    final revealGen = _reloadGeneration;
     _refresh(() {
       _pagesCount = math.max(1, totalPages);
       _currentPage = actualPage;
-      _isLoading = false;
+    });
+    // Wait one frame after goToPosition so pdfrx paints at the target zoom width
+    // before fading out the loading overlay (prevents a 1-frame width jump flash).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revealGen != _reloadGeneration) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || revealGen != _reloadGeneration || !_isLoading) return;
+        _refresh(() {
+          _isLoading = false;
+        });
+      });
     });
     if (_isSearchVisible && _searchController.text.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -449,6 +460,20 @@ extension _PdfTabContentSync on PdfTabContentState {
       ReadingProgressService.instance.saveLastPage(widget.file.path, targetPage);
     }
     widget.onPageInfoChanged?.call(_currentPage, _pagesCount);
+
+    final loadGen = _reloadGeneration;
+    document.loadOutline().then((nodes) {
+      if (!mounted || loadGen != _reloadGeneration) return;
+      final prevKnown = hasKnownOutline;
+      _outlineNodes = nodes;
+      _outlineLoaded = true;
+      final found = nodes.isNotEmpty;
+      _cachedHasOutline = found;
+      ReadingProgressService.instance.saveHasOutline(widget.file.path, found);
+      if (found != prevKnown) {
+        widget.onOutlineChanged?.call();
+      }
+    }).catchError((_) {});
   }
 
   void _onDocumentLoadFinished(pdfrx.PdfDocumentRef documentRef, bool succeeded) {
@@ -459,11 +484,6 @@ extension _PdfTabContentSync on PdfTabContentState {
       _refresh(() {
         _isLoading = false;
         _errorMessage = err?.toString() ?? 'Failed to open PDF document.';
-      });
-    } else if (_isDocumentLoaded && _isLoading) {
-      _loadingWatchdogTimer?.cancel();
-      _refresh(() {
-        _isLoading = false;
       });
     }
   }

@@ -50,18 +50,14 @@ void showAddPdfOptionsSheet(
 }) {
   showModalBottomSheet(
     context: context,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (sheetContext) {
       final theme = Theme.of(sheetContext);
       return SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SheetDragHandle(),
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
@@ -185,18 +181,14 @@ void showPdfFileContextMenu(
   final theme = Theme.of(context);
   showModalBottomSheet(
     context: context,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (sheetContext) {
       return SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SheetDragHandle(margin: EdgeInsets.only(top: 12, bottom: 8)),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Row(
                   children: [
                     Container(
@@ -305,18 +297,14 @@ void showPdfFolderContextMenu(
   final theme = Theme.of(context);
   showModalBottomSheet(
     context: context,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (sheetContext) {
       return SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SheetDragHandle(margin: EdgeInsets.only(top: 12, bottom: 8)),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Row(
                   children: [
                     Container(
@@ -449,11 +437,14 @@ class _RenameFileDialogState extends State<RenameFileDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.drive_file_rename_outline_rounded, color: Colors.blue),
-          SizedBox(width: 8),
-          Text('Rename PDF'),
+          Icon(
+            Icons.drive_file_rename_outline_rounded,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          const Text('Rename PDF'),
         ],
       ),
       content: Form(
