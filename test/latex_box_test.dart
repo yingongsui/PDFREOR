@@ -405,5 +405,107 @@ void main() {
       // 1.0 border + 6.0 horizontal padding = 7.0 left offset (left-aligned, not centered)
       expect(textTopLeft.dx, moreOrLessEquals(7.0, epsilon: 0.1));
     });
+
+    testWidgets('LaTeX resize stops at natural formula width instead of shrinking font', (tester) async {
+      final box = DrawnTextBox(
+        id: 'latex_min_w',
+        text: r'\int_{0}^{\infty} \frac{\sin(x)}{x} dx = \frac{\pi}{2}',
+        position: const Offset(20, 20),
+        color: Colors.black,
+        fontSize: 20.0,
+        pageNumber: 1,
+        width: 420.0,
+        isLatex: true,
+      );
+      double latestWidth = box.width!;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  left: 20,
+                  top: 20,
+                  child: TextBoxCanvasItem(
+                    textBox: box,
+                    isEditing: false,
+                    onStartEditing: () {},
+                    onFinishEditing: () {},
+                    onUpdate: (_, _, _, w) {
+                      latestWidth = w;
+                      box.width = w;
+                    },
+                    onLayoutModificationCommitted: (_, _) {},
+                    onDelete: () {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final mathWidth = tester.getSize(find.byType(Math)).width;
+      expect(mathWidth, greaterThan(100.0));
+      final handleFinder = find.byWidgetPredicate(
+        (w) => w is MouseRegion && w.cursor == SystemMouseCursors.resizeLeftRight,
+      );
+      expect(handleFinder, findsOneWidget);
+
+      // Attempt to drag way narrower than the formula (down by 360px)
+      await tester.drag(handleFinder, const Offset(-360, 0));
+      await tester.pump();
+
+      // Box width must stop at >= formula width + 12px padding + border, never 80px.
+      expect(latestWidth, greaterThanOrEqualTo(mathWidth + 14.0));
+      expect(latestWidth, lessThan(420.0));
+
+      // Verify an already-narrow legacy box does not jump wider on a leftward drag
+      final narrowBox = DrawnTextBox(
+        id: 'latex_legacy_narrow',
+        text: r'\int_{0}^{\infty} \frac{\sin(x)}{x} dx = \frac{\pi}{2}',
+        position: const Offset(20, 20),
+        color: Colors.black,
+        fontSize: 20.0,
+        pageNumber: 1,
+        width: 110.0,
+        isLatex: true,
+      );
+      double narrowLatestWidth = narrowBox.width!;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  left: 20,
+                  top: 20,
+                  child: TextBoxCanvasItem(
+                    textBox: narrowBox,
+                    isEditing: false,
+                    onStartEditing: () {},
+                    onFinishEditing: () {},
+                    onUpdate: (_, _, _, w) {
+                      narrowLatestWidth = w;
+                      narrowBox.width = w;
+                    },
+                    onLayoutModificationCommitted: (_, _) {},
+                    onDelete: () {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.drag(handleFinder, const Offset(-40, 0));
+      await tester.pump();
+      expect(narrowLatestWidth, closeTo(110.0, 0.1));
+    });
   });
 }

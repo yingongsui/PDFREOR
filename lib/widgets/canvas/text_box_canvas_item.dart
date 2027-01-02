@@ -130,6 +130,10 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
   bool _isDeleting = false;
   bool _isResizing = false;
 
+  final GlobalKey _latexContentKey = GlobalKey();
+  final GlobalKey _latexPreviewKey = GlobalKey();
+  double? _lastLatexNaturalWidth;
+
   Offset? _dragOrigPosition;
   double? _dragOrigWidth;
 
@@ -138,6 +142,7 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
 
   void _syncLatexTextNotifier() {
     if (_latexTextNotifier.value != _textController.text) {
+      _lastLatexNaturalWidth = null;
       _latexTextNotifier.value = _textController.text;
     }
   }
@@ -243,6 +248,11 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.textBox.id != widget.textBox.id) {
       _isDeleting = false;
+      _lastLatexNaturalWidth = null;
+    } else if (oldWidget.textBox.fontSize != widget.textBox.fontSize ||
+        oldWidget.textBox.isLatex != widget.textBox.isLatex ||
+        oldWidget.textBox.text != widget.textBox.text) {
+      _lastLatexNaturalWidth = null;
     }
     _position = widget.textBox.position;
     _fontSize = widget.textBox.fontSize;
@@ -292,6 +302,26 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
     setState(() => _isResizing = value);
   }
 
+  double _resolveMinWidth({required double borderWidth}) {
+    if (!widget.textBox.isLatex) return 80.0;
+    final key = widget.isEditing ? _latexPreviewKey : _latexContentKey;
+    final ctx = key.currentContext;
+    if (ctx != null) {
+      final renderBox = ctx.findRenderObject() as RenderBox?;
+      if (renderBox != null && renderBox.hasSize && renderBox.size.width > 0) {
+        _lastLatexNaturalWidth = renderBox.size.width;
+      }
+    }
+    final naturalWidth = _lastLatexNaturalWidth;
+    if (naturalWidth == null || !naturalWidth.isFinite || naturalWidth <= 0) {
+      return 80.0;
+    }
+    // Display mode applies 6px padding on both left and right plus border width.
+    const displayHorizontalPadding = 12.0;
+    final displayBorder = widget.isEditing ? 1.0 : borderWidth;
+    return math.max(80.0, naturalWidth + displayHorizontalPadding + displayBorder * 2);
+  }
+
   Widget _buildResizeHandle({
     required bool isScreenSpace,
     required double docScale,
@@ -315,7 +345,10 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
           // already transformed into doc units by Flutter's GestureRecognizer.
           final deltaDocX =
               isScreenSpace ? details.delta.dx / _currentScale : details.delta.dx;
-          _width = math.max(80.0, _width + deltaDocX);
+          final minWidth = _resolveMinWidth(borderWidth: borderWidth);
+          final candidate = _width + deltaDocX;
+          final floor = candidate < _width ? math.min(_width, minWidth) : 80.0;
+          _width = math.max(floor, candidate);
           widget.onUpdate(
             widget.isEditing ? _textController.text : widget.textBox.text,
             _position,
@@ -573,40 +606,43 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                           )
                         : SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
-                            child: Math.tex(
-                              textValue,
-                              textStyle: TextStyle(
-                                color: widget.textBox.color,
-                                fontSize: _fontSize,
-                              ),
-                              mathStyle: MathStyle.display,
-                              onErrorFallback: (_) => Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
+                            child: KeyedSubtree(
+                              key: _latexPreviewKey,
+                              child: Math.tex(
+                                textValue,
+                                textStyle: TextStyle(
+                                  color: widget.textBox.color,
+                                  fontSize: _fontSize,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: warningColor.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.info_outline_rounded,
-                                      size: 13,
-                                      color: warningColor,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Incomplete syntax',
-                                      style: TextStyle(
+                                mathStyle: MathStyle.display,
+                                onErrorFallback: (_) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: warningColor.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.info_outline_rounded,
+                                        size: 13,
                                         color: warningColor,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Incomplete syntax',
+                                        style: TextStyle(
+                                          color: warningColor,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -703,18 +739,21 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
               alignment: Alignment.center,
               child: Center(
                 heightFactor: 1.2,
-                child: Math.tex(
-                  widget.textBox.text,
-                  textStyle: TextStyle(
-                    color: widget.textBox.color,
-                    fontSize: widget.textBox.fontSize,
-                  ),
-                  mathStyle: MathStyle.display,
-                  onErrorFallback: (err) => Text(
+                child: KeyedSubtree(
+                  key: _latexContentKey,
+                  child: Math.tex(
                     widget.textBox.text,
-                    style: TextStyle(
+                    textStyle: TextStyle(
                       color: widget.textBox.color,
                       fontSize: widget.textBox.fontSize,
+                    ),
+                    mathStyle: MathStyle.display,
+                    onErrorFallback: (err) => Text(
+                      widget.textBox.text,
+                      style: TextStyle(
+                        color: widget.textBox.color,
+                        fontSize: widget.textBox.fontSize,
+                      ),
                     ),
                   ),
                 ),
