@@ -130,11 +130,12 @@ void main() {
         await tester.pump();
 
         // 1. Verify editing chrome stays constant screen size regardless of scale.
-        final dragBadgeRect = tester.getRect(find.text('Drag'));
+        final dragBadgeRect =
+            tester.getRect(find.byKey(const ValueKey('text_box_drag_handle')));
         final startScreenTopLeft =
             MatrixUtils.transformPoint(tc.value, box.position);
         expect(dragBadgeRect.topLeft.dx - startScreenTopLeft.dx, lessThan(40));
-        expect(dragBadgeRect.height, inInclusiveRange(8.0, 20.0));
+        expect(dragBadgeRect.height, inInclusiveRange(12.0, 42.0));
 
         // Expected visual card width on screen: max(width * scale, 300.0).
         final expectedScreenWidth =
