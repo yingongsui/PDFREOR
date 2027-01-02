@@ -162,7 +162,7 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
           borderWidth: handleBorderWidth,
           onPanStart: (_) => _startDrag(),
           onPanUpdate: (details) {
-            final deltaDoc = details.delta / _currentScale;
+            final deltaDoc = details.delta;
             final nextLeft = corner.isLeft
                 ? math.min(minX + deltaDoc.dx, maxX - 12.0)
                 : minX;
@@ -254,7 +254,7 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
                 behavior: HitTestBehavior.translucent,
                 onPanStart: (_) => _startDrag(),
                 onPanUpdate: (details) {
-                  final deltaDoc = details.delta / _currentScale;
+                  final deltaDoc = details.delta;
                   widget.onUpdate(
                     widget.shape.start + deltaDoc,
                     widget.shape.end + deltaDoc,
@@ -307,7 +307,7 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
                 borderWidth: handleBorderWidth,
                 onPanStart: (_) => _startDrag(),
                 onPanUpdate: (details) {
-                  final deltaDoc = details.delta / _currentScale;
+                  final deltaDoc = details.delta;
                   widget.onUpdate(
                     widget.shape.start + deltaDoc,
                     widget.shape.end,
@@ -322,7 +322,7 @@ class _ShapeCanvasItemState extends State<ShapeCanvasItem> {
                 borderWidth: handleBorderWidth,
                 onPanStart: (_) => _startDrag(),
                 onPanUpdate: (details) {
-                  final deltaDoc = details.delta / _currentScale;
+                  final deltaDoc = details.delta;
                   widget.onUpdate(
                     widget.shape.start,
                     widget.shape.end + deltaDoc,
