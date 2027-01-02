@@ -22,7 +22,10 @@ void main() {
             seedColor: PDFREORApp.kDodgerBlue,
           ).copyWith(primary: PDFREORApp.kDodgerBlue),
         ),
-        home: const SettingsScreen(),
+        home: Scaffold(
+          appBar: AppBar(title: const Text('Settings')),
+          body: const SettingsPanelContent(),
+        ),
       ),
     );
     await tester.pump();
@@ -75,7 +78,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       const MaterialApp(
-        home: SettingsScreen(),
+        home: Scaffold(body: SettingsPanelContent()),
       ),
     );
     await tester.pump();

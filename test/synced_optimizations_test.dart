@@ -442,7 +442,7 @@ void main() {
     });
 
     await tester.pumpWidget(
-      const MaterialApp(home: SettingsScreen()),
+      const MaterialApp(home: Scaffold(body: SettingsPanelContent())),
     );
     // Check immediately on frame 0 BEFORE async loadSettings completes
     final modeCard = tester.widget<AnnotationPersistenceModeCard>(

@@ -146,25 +146,11 @@ class _PdfOutlineSidebarState extends State<PdfOutlineSidebar> {
     return RightSideSheetPanel(
       icon: Icons.menu_book_rounded,
       title: 'Contents',
+      badgeCount: _totalNodeCount,
       maxWidth: 356.0,
       maxHeight: 860.0,
       fitContent: true,
       onClose: widget.onClose,
-      titleBadge: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          '$_totalNodeCount',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: theme.colorScheme.onPrimaryContainer,
-          ),
-        ),
-      ),
       child: ListView.builder(
         shrinkWrap: true,
         physics: const ClampingScrollPhysics(),

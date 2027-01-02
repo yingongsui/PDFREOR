@@ -31,20 +31,6 @@ Future<void> showSettingsSideSheet(
   );
 }
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
-      ),
-      body: const SettingsPanelContent(),
-    );
-  }
-}
-
 class SettingsPanelContent extends StatefulWidget {
   final Future<void> Function()? onHiddenFoldersChanged;
 

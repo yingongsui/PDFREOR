@@ -89,73 +89,21 @@ extension _HomeScreenAppBar on _HomeScreenState {
                         }
                       },
                       itemBuilder: (context) {
-                        if (_selectedFilePaths.length == 1) {
-                          return [
-                            const PopupMenuItem(
-                              value: 'open',
+                        return [
+                          for (final spec in buildPdfFileActionSpecs(
+                            selectedCount: _selectedFilePaths.length,
+                          ))
+                            PopupMenuItem<String>(
+                              value: spec.id,
                               child: Row(
                                 children: [
-                                  Icon(Icons.visibility_outlined, size: 18),
-                                  SizedBox(width: 10),
-                                  Text('Open Reader'),
-                                ],
-                              ),
-                            ),
-                            const PopupMenuItem(
-                              value: 'rename',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.drive_file_rename_outline_rounded, size: 18),
-                                  SizedBox(width: 10),
-                                  Text('Rename'),
-                                ],
-                              ),
-                            ),
-                            const PopupMenuItem(
-                              value: 'external',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.open_in_new_rounded, size: 18),
-                                  SizedBox(width: 10),
-                                  Text('Open with External App'),
-                                ],
-                              ),
-                            ),
-                            PopupMenuItem(
-                              value: 'reveal',
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.folder_open_rounded, size: 18),
+                                  Icon(spec.icon, size: 18),
                                   const SizedBox(width: 10),
-                                  Text(PlatformBridge.revealInFolderLabel),
+                                  Text(spec.label),
                                 ],
                               ),
                             ),
-                            const PopupMenuItem(
-                              value: 'details',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.info_outline, size: 18),
-                                  SizedBox(width: 10),
-                                  Text('File Info'),
-                                ],
-                              ),
-                            ),
-                          ];
-                        } else {
-                          return [
-                            PopupMenuItem(
-                              value: 'open',
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.visibility_outlined, size: 18),
-                                  const SizedBox(width: 10),
-                                  Text('Open Reader (${_selectedFilePaths.length})'),
-                                ],
-                              ),
-                            ),
-                          ];
-                        }
+                        ];
                       },
                     ),
                 ],

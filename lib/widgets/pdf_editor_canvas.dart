@@ -6,6 +6,7 @@ import '../models/editor_models.dart';
 import '../services/editor_settings_service.dart';
 import 'canvas/editor_canvas_painters.dart';
 import 'canvas/stylus_drawing_gesture_recognizer.dart';
+import 'floating_status_pill.dart';
 import 'pdf_canvas_items.dart';
 
 export 'pdf_canvas_items.dart' show kEditableElementRegionGroup;
@@ -511,7 +512,6 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
     );
 
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final Widget oneShotBanner = widget.oneShotShape == null
         ? const SizedBox.shrink()
         : Positioned(
@@ -519,71 +519,43 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
             left: 16,
             right: 16,
             child: Center(
-              child: Material(
-                type: MaterialType.transparency,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface.withValues(
-                      alpha: isDark ? 0.94 : 0.97,
-                    ),
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(
-                      color: theme.colorScheme.primary.withValues(
-                        alpha: isDark ? 0.55 : 0.45,
+              child: FloatingStatusPill(
+                accentColor: theme.colorScheme.primary,
+                padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
+                leading: FloatingStatusIconBadge(
+                  accentColor: theme.colorScheme.primary,
+                  child: Icon(
+                    widget.oneShotShape!.icon,
+                    size: 16,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                trailing: Material(
+                  color: theme.colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.7),
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: widget.onCancelOneShotShape,
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 15,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: isDark ? 0.22 : 0.12,
-                          ),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          widget.oneShotShape!.icon,
-                          size: 16,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 9),
-                      Flexible(
-                        child: Text(
-                          'Drag to draw ${widget.oneShotShape!.label}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurface,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Material(
-                        color: theme.colorScheme.surfaceContainerHighest
-                            .withValues(alpha: 0.7),
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: widget.onCancelOneShotShape,
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: 15,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                ),
+                child: Text(
+                  'Drag to draw ${widget.oneShotShape!.label}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
                   ),
                 ),
               ),

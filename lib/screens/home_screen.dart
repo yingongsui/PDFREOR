@@ -10,6 +10,7 @@ import '../services/pdf_thumbnail_service.dart';
 import '../services/platform_bridge.dart';
 import '../services/reading_progress_service.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/floating_status_pill.dart';
 import '../widgets/pdf_list_tile.dart';
 import '../widgets/pdf_thumbnail_card.dart';
 import 'home/home_dialogs.dart';
@@ -331,56 +332,27 @@ class _HomeScreenState extends State<HomeScreen> {
               right: 16,
               bottom: 84,
               child: Center(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 16, 8),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surface.withValues(
-                        alpha: theme.brightness == Brightness.dark ? 0.94 : 0.97,
-                      ),
-                      borderRadius: BorderRadius.circular(26),
-                      border: Border.all(
-                        color: theme.colorScheme.outlineVariant.withValues(
-                          alpha: theme.brightness == Brightness.dark ? 0.5 : 0.65,
-                        ),
+                child: FloatingStatusPill(
+                  leading: FloatingStatusIconBadge(
+                    accentColor: theme.colorScheme.primary,
+                    child: SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.0,
+                        color: theme.colorScheme.primary,
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: theme.brightness == Brightness.dark ? 0.22 : 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.0,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            _scanStatusText,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: theme.colorScheme.onSurface,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
+                  ),
+                  child: Text(
+                    _scanStatusText,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),

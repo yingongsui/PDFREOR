@@ -315,6 +315,26 @@ Widget _buildDetailRow(String label, String value) {
   );
 }
 
+/// Shared file action descriptor used by both the selection overflow menu
+/// and the long-press/right-click context menu.
+typedef PdfFileActionSpec = ({String id, IconData icon, String label});
+
+List<PdfFileActionSpec> buildPdfFileActionSpecs({required int selectedCount}) {
+  final openLabel = selectedCount > 1 ? 'Open Reader ($selectedCount)' : 'Open Reader';
+  if (selectedCount > 1) {
+    return [
+      (id: 'open', icon: Icons.visibility_outlined, label: openLabel),
+    ];
+  }
+  return [
+    (id: 'open', icon: Icons.visibility_outlined, label: openLabel),
+    (id: 'rename', icon: Icons.drive_file_rename_outline_rounded, label: 'Rename'),
+    (id: 'external', icon: Icons.open_in_new_rounded, label: 'Open with External App'),
+    (id: 'reveal', icon: Icons.folder_open_rounded, label: PlatformBridge.revealInFolderLabel),
+    (id: 'details', icon: Icons.info_outline, label: 'File Info'),
+  ];
+}
+
 void showPdfFileContextMenu(
   BuildContext context, {
   required PdfFileInfo file,
@@ -325,37 +345,25 @@ void showPdfFileContextMenu(
   required VoidCallback onRevealInFolder,
   required VoidCallback onShowDetails,
 }) {
+  final callbacks = <String, VoidCallback>{
+    'open': onOpenReader,
+    'rename': onRename,
+    'external': onOpenExternal,
+    'reveal': onRevealInFolder,
+    'details': onShowDetails,
+  };
   _showContextMenuSheet(
     context,
     headerIcon: Icons.picture_as_pdf_rounded,
     title: file.name,
     subtitle: '${file.formattedSize} • ${file.parentDirectoryName}',
     actions: [
-      _ContextMenuAction(
-        icon: Icons.visibility_outlined,
-        title: selectedCount > 1 ? 'Open Reader ($selectedCount)' : 'Open Reader',
-        onTap: onOpenReader,
-      ),
-      _ContextMenuAction(
-        icon: Icons.drive_file_rename_outline_rounded,
-        title: 'Rename',
-        onTap: onRename,
-      ),
-      _ContextMenuAction(
-        icon: Icons.open_in_new_rounded,
-        title: 'Open with External App',
-        onTap: onOpenExternal,
-      ),
-      _ContextMenuAction(
-        icon: Icons.folder_open_rounded,
-        title: PlatformBridge.revealInFolderLabel,
-        onTap: onRevealInFolder,
-      ),
-      _ContextMenuAction(
-        icon: Icons.info_outline,
-        title: 'File Info',
-        onTap: onShowDetails,
-      ),
+      for (final spec in buildPdfFileActionSpecs(selectedCount: selectedCount))
+        _ContextMenuAction(
+          icon: spec.icon,
+          title: spec.label,
+          onTap: callbacks[spec.id]!,
+        ),
     ],
   );
 }

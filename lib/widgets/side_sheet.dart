@@ -78,6 +78,7 @@ class RightSideSheetPanel extends StatelessWidget {
 
   final IconData icon;
   final String title;
+  final int? badgeCount;
   final Widget? titleBadge;
   final double maxWidth;
   final double? maxHeight;
@@ -90,6 +91,7 @@ class RightSideSheetPanel extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
+    this.badgeCount,
     this.titleBadge,
     this.maxWidth = 420.0,
     this.maxHeight,
@@ -144,9 +146,27 @@ class RightSideSheetPanel extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (titleBadge != null) ...[
+                if (titleBadge != null || badgeCount != null) ...[
                   const SizedBox(width: 8),
-                  titleBadge!,
+                  titleBadge ??
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$badgeCount',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
                 ],
               ],
             ),

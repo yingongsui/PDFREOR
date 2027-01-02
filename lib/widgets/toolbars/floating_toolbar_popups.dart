@@ -334,12 +334,15 @@ class FloatingToolbarPopups {
     required ValueChanged<ShapeType> onShapeSelected,
   }) {
     final isSelected = activeTool == EditorTool.shape && activeShape == type;
+    final theme = Theme.of(dialogContext);
     return ListTile(
       dense: true,
       visualDensity: VisualDensity.compact,
       leading: Icon(type.icon, size: 20),
       title: Text(type.label, style: const TextStyle(fontSize: 13)),
-      trailing: isSelected ? const Icon(Icons.check, size: 18, color: Colors.blue) : null,
+      trailing: isSelected
+          ? Icon(Icons.check, size: 18, color: theme.colorScheme.primary)
+          : null,
       onTap: () {
         onToolSelected(EditorTool.shape);
         onShapeSelected(type);

@@ -338,14 +338,11 @@ extension _HomeScreenViews on _HomeScreenState {
                   children: [
                     if (hasAllHidden) ...[
                       SettingsActionButton(
-                        onPressed: () async {
-                          await Navigator.push(
+                        onPressed: () {
+                          showSettingsSideSheet(
                             context,
-                            MaterialPageRoute(
-                              builder: (context) => const SettingsScreen(),
-                            ),
+                            onHiddenFoldersChanged: _reloadHiddenFolders,
                           );
-                          await _reloadHiddenFolders();
                         },
                         icon: Icons.settings_rounded,
                         label: 'Manage in Settings',

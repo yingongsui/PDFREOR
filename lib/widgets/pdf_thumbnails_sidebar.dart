@@ -50,29 +50,13 @@ class _PdfThumbnailsSidebarState extends State<PdfThumbnailsSidebar> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return RightSideSheetPanel(
       icon: Icons.auto_stories_rounded,
       title: 'Thumbnails',
+      badgeCount: widget.totalPages,
       maxWidth: 356.0,
       maxHeight: 860.0,
       onClose: widget.onClose,
-      titleBadge: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          '${widget.totalPages}',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: theme.colorScheme.onPrimaryContainer,
-          ),
-        ),
-      ),
       child: GridView.builder(
         controller: _scrollController,
         padding: const EdgeInsets.all(14),
@@ -192,8 +176,10 @@ class _ThumbnailCard extends StatelessWidget {
                   child: Text(
                     '$pageNumber',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: isCurrent
+                          ? theme.colorScheme.onPrimary
+                          : Colors.white,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
                       height: 1.2,

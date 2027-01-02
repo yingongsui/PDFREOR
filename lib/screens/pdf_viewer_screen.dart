@@ -474,10 +474,10 @@ class _PdfViewerScreenState extends State<PdfViewerScreen>
                                   color: theme.colorScheme.primary,
                                   borderRadius: BorderRadius.circular(4),
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'ACTIVE',
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: theme.colorScheme.onPrimary,
                                     fontSize: 9,
                                     fontWeight: FontWeight.bold,
                                   ),
