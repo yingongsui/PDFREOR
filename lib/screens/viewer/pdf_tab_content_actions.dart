@@ -257,6 +257,7 @@ extension _PdfTabContentActions on PdfTabContentState {
   void _openPageManager() async {
     final result = await showDialog<PageManagerResult>(
       context: context,
+      useSafeArea: false,
       builder: (context) => PdfPageManagerDialog(
         file: widget.file,
         totalPages: _pagesCount,
