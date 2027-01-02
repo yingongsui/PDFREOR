@@ -155,7 +155,10 @@ extension _PdfTabContentBuild on PdfTabContentState {
                                   onePassRenderingScaleThreshold: 220 / 72,
                                 ),
                               ),
-                              maxImageBytesCachedOnMemory: 96 * 1024 * 1024,
+                              maxImageBytesCachedOnMemory:
+                                  EditorSettingsService.settingsNotifier.value.perTabMemoryCacheMb *
+                                      1024 *
+                                      1024,
                               verticalCacheExtent: 1.2,
                               horizontalCacheExtent: 0.5,
                               scrollByMouseWheel: _isMetaZoomModifierPressed ? null : 0.2,
@@ -349,17 +352,25 @@ extension _PdfTabContentBuild on PdfTabContentState {
                       onClose: closeFindBar,
                     ),
                   ),
-                if (_isLoading)
-                  Container(
-                    color: _isDocumentLoaded
-                        ? Colors.black26
-                        : (theme.brightness == Brightness.dark
-                            ? const Color(0xFF1A1C1E)
-                            : const Color(0xFFE8EAED)),
-                    child: const Center(
-                      child: CircularProgressIndicator(),
-                    ),
+                IgnorePointer(
+                  ignoring: !_isLoading,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 160),
+                    child: _isLoading
+                        ? Container(
+                            key: const ValueKey('pdf_loading_overlay'),
+                            color: _isDocumentLoaded
+                                ? Colors.black26
+                                : (theme.brightness == Brightness.dark
+                                    ? const Color(0xFF1A1C1E)
+                                    : const Color(0xFFE8EAED)),
+                            child: const Center(
+                              child: CircularProgressIndicator(),
+                            ),
+                          )
+                        : const SizedBox.shrink(key: ValueKey('pdf_loaded_empty')),
                   ),
+                ),
                 PdfAnnotationPropertyBar(
                   topOffset: _isFindBarVisible ? 68.0 : null,
                   activeTextAnnotation: selectedTextAnnotation,

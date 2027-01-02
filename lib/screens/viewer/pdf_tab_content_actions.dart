@@ -190,7 +190,7 @@ extension _PdfTabContentActions on PdfTabContentState {
       color: _activeColor,
       fontSize: isLatex ? math.max(18.0, _activeFontSize) : _activeFontSize,
       pageNumber: _currentPage,
-      width: isLatex ? 180.0 : 220.0,
+      width: isLatex ? 300.0 : 220.0,
       isLatex: isLatex,
     );
     _drawingController.addTextBox(newBox);
@@ -330,7 +330,9 @@ extension _PdfTabContentActions on PdfTabContentState {
             await _reloadDocumentAfterSave();
           }
         }
-      } else if (!hasPageStructureChange) {
+      } else {
+        // Keep _originalBaseBytes even when edits occurred during a page-structure
+        // save so follow-up saves do not re-apply deleted/added pages from stale disk state.
         _originalBaseBytes ??= baseBytes;
       }
 

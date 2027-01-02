@@ -400,11 +400,14 @@ class _RenameFileDialogState extends State<RenameFileDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.drive_file_rename_outline_rounded, color: Colors.blue),
-          SizedBox(width: 8),
-          Text('Rename PDF'),
+          Icon(
+            Icons.drive_file_rename_outline_rounded,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          const Text('Rename PDF'),
         ],
       ),
       content: Form(

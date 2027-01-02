@@ -116,6 +116,8 @@ class EditorSettings {
   final AppFontFamily textBoxFont;
   final List<String> latexQuickOperators;
   final AnnotationPersistenceMode annotationPersistenceMode;
+  final int maxMountedCleanTabs;
+  final int perTabMemoryCacheMb;
 
   const EditorSettings({
     this.activeColor = const Color(0xFF212121),
@@ -129,6 +131,8 @@ class EditorSettings {
     this.textBoxFont = AppFontFamily.sansSerif,
     this.latexQuickOperators = kDefaultLatexOperators,
     this.annotationPersistenceMode = AnnotationPersistenceMode.fileDefault,
+    this.maxMountedCleanTabs = 3,
+    this.perTabMemoryCacheMb = 64,
   });
 
   EditorSettings copyWith({
@@ -143,6 +147,8 @@ class EditorSettings {
     AppFontFamily? textBoxFont,
     List<String>? latexQuickOperators,
     AnnotationPersistenceMode? annotationPersistenceMode,
+    int? maxMountedCleanTabs,
+    int? perTabMemoryCacheMb,
   }) {
     return EditorSettings(
       activeColor: activeColor ?? this.activeColor,
@@ -157,6 +163,8 @@ class EditorSettings {
       latexQuickOperators: latexQuickOperators ?? this.latexQuickOperators,
       annotationPersistenceMode:
           annotationPersistenceMode ?? this.annotationPersistenceMode,
+      maxMountedCleanTabs: maxMountedCleanTabs ?? this.maxMountedCleanTabs,
+      perTabMemoryCacheMb: perTabMemoryCacheMb ?? this.perTabMemoryCacheMb,
     );
   }
 
@@ -172,6 +180,8 @@ class EditorSettings {
         'textBoxFont': textBoxFont.index,
         'latexQuickOperators': latexQuickOperators,
         'annotationPersistenceMode': annotationPersistenceMode.index,
+        'maxMountedCleanTabs': maxMountedCleanTabs,
+        'perTabMemoryCacheMb': perTabMemoryCacheMb,
       };
 
   factory EditorSettings.fromJson(Map<String, dynamic> json) {
@@ -182,6 +192,8 @@ class EditorSettings {
     final highlightColorInt = (json['highlightColor'] as num?)?.toInt();
     final underlineColorInt = (json['underlineColor'] as num?)?.toInt();
     final rawOperators = json['latexQuickOperators'];
+    final rawMaxTabs = (json['maxMountedCleanTabs'] as num?)?.toInt() ?? 3;
+    final rawCacheMb = (json['perTabMemoryCacheMb'] as num?)?.toInt() ?? 64;
     return EditorSettings(
       activeColor: activeColorInt != null
           ? Color(activeColorInt)
@@ -214,6 +226,8 @@ class EditorSettings {
               persistenceIdx < AnnotationPersistenceMode.values.length
           ? AnnotationPersistenceMode.values[persistenceIdx]
           : AnnotationPersistenceMode.fileDefault,
+      maxMountedCleanTabs: rawMaxTabs.clamp(1, 10),
+      perTabMemoryCacheMb: rawCacheMb.clamp(32, 256),
     );
   }
 }
@@ -251,6 +265,8 @@ class EditorSettingsService {
       }
     } catch (e) {
       debugPrint('Error loading editor settings: $e');
+      if (_cachedSettings != null) return _cachedSettings!;
+      return const EditorSettings();
     } finally {
       _loadFuture = null;
     }
@@ -263,12 +279,16 @@ class EditorSettingsService {
   }
 
   static Future<void> saveSettings(EditorSettings settings) async {
-    _mutationEpoch++;
+    final saveEpoch = ++_mutationEpoch;
     _cachedSettings = settings;
     settingsNotifier.value = settings;
     try {
       final file = await _getFile();
-      await AtomicFileStore.writeString(file, jsonEncode(settings.toJson()));
+      await AtomicFileStore.writeString(
+        file,
+        jsonEncode(settings.toJson()),
+        shouldWrite: () => _mutationEpoch == saveEpoch,
+      );
     } catch (e) {
       debugPrint('Error saving editor settings: $e');
     }

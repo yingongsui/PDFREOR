@@ -184,7 +184,7 @@ class LatexRasterizer {
 
         final ui.Image image = await repaintBoundary.toImage(pixelRatio: pixelRatio);
         try {
-          final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+          final byteData = await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
           if (byteData != null) {
             final rawBytes = Uint8List.fromList(
               byteData.buffer.asUint8List(

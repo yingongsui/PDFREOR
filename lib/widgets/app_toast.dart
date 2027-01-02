@@ -135,21 +135,26 @@ class _FloatingToastOverlayState extends State<_FloatingToastOverlay>
     super.dispose();
   }
 
-  Color _resolveBackgroundColor(ThemeData theme) {
+  Color _resolveAccentColor(ThemeData theme) {
     final bg = widget.backgroundColor;
-    if (bg == null) return theme.colorScheme.inverseSurface;
+    if (bg == null) return theme.colorScheme.primary;
     if (bg == Colors.green) return const Color(0xFF1E8E4E);
     if (bg == Colors.red) return const Color(0xFFD93025);
+    if (bg == Colors.orange) return const Color(0xFFED6C02);
     return bg;
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final isSemantic = widget.backgroundColor != null;
-    final bgColor = _resolveBackgroundColor(theme);
-    final fgColor = isSemantic ? Colors.white : theme.colorScheme.onInverseSurface;
-    final actionColor = isSemantic ? Colors.white : theme.colorScheme.inversePrimary;
+    final accentColor = _resolveAccentColor(theme);
+    final surfaceColor =
+        theme.colorScheme.surface.withValues(alpha: isDark ? 0.94 : 0.97);
+    final borderColor = isSemantic
+        ? accentColor.withValues(alpha: isDark ? 0.55 : 0.45)
+        : theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.5 : 0.65);
 
     return Positioned(
       left: 24,
@@ -166,33 +171,39 @@ class _FloatingToastOverlayState extends State<_FloatingToastOverlay>
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 480),
                 padding: EdgeInsets.fromLTRB(
-                  widget.icon != null ? 14 : 18,
-                  widget.actionLabel != null ? 6 : 10,
-                  widget.actionLabel != null ? 10 : 18,
-                  widget.actionLabel != null ? 6 : 10,
+                  10,
+                  widget.actionLabel != null ? 6 : 8,
+                  widget.actionLabel != null ? 10 : 16,
+                  widget.actionLabel != null ? 6 : 8,
                 ),
                 decoration: BoxDecoration(
-                  color: bgColor,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: isSemantic
-                        ? Colors.white.withValues(alpha: 0.16)
-                        : theme.colorScheme.outlineVariant.withValues(alpha: 0.28),
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black26,
-                      blurRadius: 14,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
+                  color: surfaceColor,
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: borderColor, width: 1.0),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (widget.icon != null) ...[
-                      Icon(widget.icon, color: fgColor, size: 18),
-                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: accentColor.withValues(alpha: isDark ? 0.22 : 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(widget.icon, color: accentColor, size: 16),
+                      ),
+                      const SizedBox(width: 9),
+                    ] else ...[
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.only(left: 4, right: 9),
+                        decoration: BoxDecoration(
+                          color: accentColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
                     ],
                     Flexible(
                       child: Text(
@@ -202,7 +213,7 @@ class _FloatingToastOverlayState extends State<_FloatingToastOverlay>
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: fgColor,
+                          color: theme.colorScheme.onSurface,
                           height: 1.25,
                         ),
                       ),
@@ -215,7 +226,7 @@ class _FloatingToastOverlayState extends State<_FloatingToastOverlay>
                           _dismiss();
                         },
                         style: TextButton.styleFrom(
-                          foregroundColor: actionColor,
+                          foregroundColor: accentColor,
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,

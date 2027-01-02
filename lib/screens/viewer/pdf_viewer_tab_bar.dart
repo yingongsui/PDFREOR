@@ -5,7 +5,9 @@ class PdfViewerTabBar extends StatelessWidget {
   final List<PdfFileInfo> tabs;
   final int activeIndex;
   final bool Function(PdfFileInfo file) isTabDirty;
+  final bool Function(PdfFileInfo file)? hasOutline;
   final ValueChanged<int> onSelectTab;
+  final ValueChanged<int>? onActiveTabTap;
   final ValueChanged<int> onCloseTab;
 
   const PdfViewerTabBar({
@@ -13,7 +15,9 @@ class PdfViewerTabBar extends StatelessWidget {
     required this.tabs,
     required this.activeIndex,
     required this.isTabDirty,
+    this.hasOutline,
     required this.onSelectTab,
+    this.onActiveTabTap,
     required this.onCloseTab,
   });
 
@@ -47,6 +51,7 @@ class PdfViewerTabBar extends StatelessWidget {
 
   Widget _buildTabItem(int index, PdfFileInfo file, bool isActive, ThemeData theme) {
     final isDirty = isTabDirty(file);
+    final showOutlineIcon = !isDirty && (hasOutline?.call(file) ?? false);
     final accentColor = isDirty ? Colors.red.shade600 : theme.colorScheme.primary;
 
     return Padding(
@@ -59,12 +64,14 @@ class PdfViewerTabBar extends StatelessWidget {
           onTap: () {
             if (!isActive) {
               onSelectTab(index);
+            } else {
+              onActiveTabTap?.call(index);
             }
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
             curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
             decoration: BoxDecoration(
               color: isActive
                   ? theme.colorScheme.primaryContainer.withValues(alpha: 0.85)
@@ -102,12 +109,18 @@ class PdfViewerTabBar extends StatelessWidget {
                 else
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: Icon(
-                      Icons.picture_as_pdf_rounded,
-                      size: 14,
-                      color: isActive
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: Icon(
+                        showOutlineIcon
+                            ? Icons.format_list_bulleted_rounded
+                            : Icons.picture_as_pdf_rounded,
+                        key: ValueKey<bool>(showOutlineIcon),
+                        size: 14,
+                        color: isActive
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+                      ),
                     ),
                   ),
                 ConstrainedBox(
@@ -125,26 +138,32 @@ class PdfViewerTabBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 2),
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onCloseTab(index),
-                  child: Container(
-                    width: 19,
-                    height: 19,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isActive
-                          ? theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.12)
-                          : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.08),
-                    ),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 12,
-                      color: isActive
-                          ? theme.colorScheme.onPrimaryContainer
-                          : theme.colorScheme.onSurfaceVariant,
+                  child: SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: Center(
+                      child: Container(
+                        width: 19,
+                        height: 19,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isActive
+                              ? theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.12)
+                              : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.08),
+                        ),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 12,
+                          color: isActive
+                              ? theme.colorScheme.onPrimaryContainer
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -6,11 +6,11 @@
 
 <p align="center">
   <b>A fast, responsive PDF reader and annotation editor for desktop.</b><br />
-  <sub>Version 1.6.1 · macOS (Apple Silicon) · Windows (x64) · Linux (x64)</sub>
+  <sub>Version 1.6.2 · macOS (Apple Silicon) · Windows (x64) · Linux (x64)</sub>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.6.1-1E90FF?style=flat-square" alt="Version 1.6.1" />
+  <img src="https://img.shields.io/badge/Version-1.6.2-1E90FF?style=flat-square" alt="Version 1.6.2" />
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/Flutter-3.50.1-02569B?style=flat-square&logo=flutter" alt="Flutter" />
   <img src="https://img.shields.io/badge/Dart-%5E3.14.0-0175C2?style=flat-square&logo=dart" alt="Dart" />
@@ -29,7 +29,7 @@
 
 ## 📖 English
 
-**PDFREOR Desktop** (`v1.6.1`) is a fast, lightweight PDF reader and annotation editor built with Flutter, `pdfrx`, and `syncfusion_flutter_pdf` for **64-bit desktop systems** (macOS Apple Silicon `arm64`, Windows `x64`, and Ubuntu Linux `x64`).
+**PDFREOR Desktop** (`v1.6.2`) is a fast, lightweight PDF reader and annotation editor built with Flutter, `pdfrx`, and `syncfusion_flutter_pdf` for **64-bit desktop systems** (macOS Apple Silicon `arm64`, Windows `x64`, and Ubuntu Linux `x64`).
 
 ### Key Features
 
@@ -70,7 +70,7 @@ flutter build linux --release    # Linux x64
 
 ## 📖 日本語
 
-**PDFREOR Desktop**（`v1.6.1`）は、Flutter・`pdfrx`・`syncfusion_flutter_pdf` で構築された **64 ビットデスクトップ向け**（macOS Apple Silicon `arm64` / Windows `x64` / Ubuntu Linux `x64`）の高速 PDF リーダー兼注釈エディターです。
+**PDFREOR Desktop**（`v1.6.2`）は、Flutter・`pdfrx`・`syncfusion_flutter_pdf` で構築された **64 ビットデスクトップ向け**（macOS Apple Silicon `arm64` / Windows `x64` / Ubuntu Linux `x64`）の高速 PDF リーダー兼注釈エディターです。
 
 ### 主な機能
 
@@ -87,7 +87,7 @@ flutter build linux --release    # Linux x64
 
 ## 📖 简体中文
 
-**PDFREOR Desktop**（`v1.6.1`）是一款基于 Flutter、`pdfrx` 与 `syncfusion_flutter_pdf` 构建的 **64 位桌面端** PDF 阅读与批注编辑器，支持 **macOS（Apple Silicon `arm64`）**、**Windows（`x64`）** 与 **Ubuntu Linux（`x64`）**。
+**PDFREOR Desktop**（`v1.6.2`）是一款基于 Flutter、`pdfrx` 与 `syncfusion_flutter_pdf` 构建的 **64 位桌面端** PDF 阅读与批注编辑器，支持 **macOS（Apple Silicon `arm64`）**、**Windows（`x64`）** 与 **Ubuntu Linux（`x64`）**。
 
 ### 核心特性
 

@@ -261,12 +261,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                           color: theme.colorScheme.primary,
                                           borderRadius: BorderRadius.circular(10),
                                         ),
-                                        child: const Text(
+                                        child: Text(
                                           'ACTIVE',
                                           style: TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.bold,
-                                            color: Colors.white,
+                                            color: theme.colorScheme.onPrimary,
                                           ),
                                         ),
                                       ),
@@ -332,27 +332,38 @@ class _HomeScreenState extends State<HomeScreen> {
               bottom: 84,
               child: Center(
                 child: Material(
-                  elevation: 6,
-                  borderRadius: BorderRadius.circular(24),
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  shadowColor: Colors.black38,
+                  type: MaterialType.transparency,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    padding: const EdgeInsets.fromLTRB(10, 8, 16, 8),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
+                      color: theme.colorScheme.surface.withValues(
+                        alpha: theme.brightness == Brightness.dark ? 0.94 : 0.97,
+                      ),
+                      borderRadius: BorderRadius.circular(26),
                       border: Border.all(
-                        color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: theme.brightness == Brightness.dark ? 0.5 : 0.65,
+                        ),
                       ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.0,
-                            color: theme.colorScheme.primary,
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: theme.brightness == Brightness.dark ? 0.22 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.0,
+                              color: theme.colorScheme.primary,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),

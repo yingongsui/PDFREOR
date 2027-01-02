@@ -22,8 +22,19 @@ class FloatingToolbarPopups {
     final safePadding = MediaQuery.paddingOf(hostContext);
 
     final isLeftHalf = offset.dx < screenSize.width / 2;
-    final left = isLeftHalf ? offset.dx + size.width + 10 : null;
-    final right = !isLeftHalf ? (screenSize.width - offset.dx) + 10 : null;
+    final minLeft = math.max(10.0, safePadding.left + 8.0);
+    final minRight = math.max(10.0, safePadding.right + 8.0);
+    final maxPopupWidth = math.max(160.0, screenSize.width - minLeft - minRight);
+    final left = isLeftHalf
+        ? (offset.dx + size.width + 10)
+            .clamp(minLeft, math.max(minLeft, screenSize.width - minRight - 160.0))
+            .toDouble()
+        : null;
+    final right = !isLeftHalf
+        ? ((screenSize.width - offset.dx) + 10)
+            .clamp(minRight, math.max(minRight, screenSize.width - minLeft - 160.0))
+            .toDouble()
+        : null;
     final minTop = math.max(12.0, safePadding.top + 8.0);
     final maxBottom = screenSize.height - math.max(12.0, safePadding.bottom + 8.0);
     final availableHeight = math.max(120.0, maxBottom - minTop);
@@ -47,7 +58,10 @@ class FloatingToolbarPopups {
               child: Material(
                 color: Colors.transparent,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: maxPopupHeight),
+                  constraints: BoxConstraints(
+                    maxWidth: maxPopupWidth,
+                    maxHeight: maxPopupHeight,
+                  ),
                   child: SingleChildScrollView(
                     physics: const ClampingScrollPhysics(),
                     child: builder(dialogContext),

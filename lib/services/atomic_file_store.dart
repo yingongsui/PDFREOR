@@ -88,7 +88,11 @@ class AtomicFileStore {
   }
 
   /// Atomically writes UTF-8 [content] to [targetFile].
-  static Future<void> writeString(File targetFile, String content) {
-    return writeBytes(targetFile, utf8.encode(content));
+  static Future<void> writeString(
+    File targetFile,
+    String content, {
+    bool Function()? shouldWrite,
+  }) {
+    return writeBytes(targetFile, utf8.encode(content), shouldWrite: shouldWrite);
   }
 }

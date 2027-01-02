@@ -76,7 +76,25 @@ class _SharedPdfThumbnailState extends State<SharedPdfThumbnail> {
     final requestedPage = widget.pageNumber;
     final requestedWidth = widget.targetWidth;
 
+    final syncBytes = PdfThumbnailService.instance.getCachedMemoryThumbnail(
+      requestedPath,
+      pageNumber: requestedPage,
+      lastModifiedMillis: requestedModified,
+      targetWidth: requestedWidth,
+    );
+    if (syncBytes != null) {
+      if (mounted) {
+        setState(() {
+          _bytes = syncBytes;
+          _isLoading = false;
+          _hasError = false;
+        });
+      }
+      return;
+    }
+
     setState(() {
+      _bytes = null;
       _isLoading = true;
       _hasError = false;
     });
@@ -179,7 +197,9 @@ class PdfOpenedBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final colorScheme = Theme.of(context).colorScheme;
+    final primary = colorScheme.primary;
+    final onPrimary = colorScheme.onPrimary;
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 5 : 6,
@@ -201,12 +221,12 @@ class PdfOpenedBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.tab_rounded, size: compact ? 9 : 10, color: Colors.white),
+          Icon(Icons.tab_rounded, size: compact ? 9 : 10, color: onPrimary),
           SizedBox(width: compact ? 2 : 3),
           Text(
             'OPENED',
             style: TextStyle(
-              color: Colors.white,
+              color: onPrimary,
               fontSize: compact ? 9 : 10,
               fontWeight: FontWeight.bold,
               letterSpacing: 0.5,
@@ -248,7 +268,7 @@ class PdfSelectionBadge extends StatelessWidget {
         ),
       ),
       child: isSelected
-          ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+          ? Icon(Icons.check_rounded, size: 16, color: theme.colorScheme.onPrimary)
           : null,
     );
   }

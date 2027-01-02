@@ -439,6 +439,12 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
             autocorrect: false,
             enableSuggestions: false,
             textCapitalization: TextCapitalization.none,
+            onSubmitted: (val) {
+              final trimmed = val.trim();
+              if (trimmed.isNotEmpty) {
+                Navigator.pop(context, trimmed);
+              }
+            },
             style: TextStyle(
               fontFamily: AppFontFamily.monospace.fontFamily,
               fontFamilyFallback: AppFontFamily.monospace.fontFamilyFallback,
@@ -486,11 +492,13 @@ class _AddOperatorDialogState extends State<AddOperatorDialog> {
                               color: Colors.amber.shade700,
                             ),
                             const SizedBox(width: 4),
-                            Text(
-                              'Incomplete syntax (snippet still allowed)',
-                              style: TextStyle(
-                                color: Colors.amber.shade700,
-                                fontSize: 11,
+                            Flexible(
+                              child: Text(
+                                'Incomplete syntax (snippet still allowed)',
+                                style: TextStyle(
+                                  color: Colors.amber.shade700,
+                                  fontSize: 11,
+                                ),
                               ),
                             ),
                           ],

@@ -348,13 +348,17 @@ extension _HomeScreenActions on _HomeScreenState {
     }
 
     int successCount = 0;
+    int failedCount = 0;
     final isCut = _isCutMode;
     final filesToProcess = List<PdfFileInfo>.from(_clipboardFiles);
 
     for (final sourceInfo in filesToProcess) {
       final sourcePath = sourceInfo.path;
       final sourceFile = File(sourcePath);
-      if (!await sourceFile.exists()) continue;
+      if (!await sourceFile.exists()) {
+        failedCount++;
+        continue;
+      }
 
       final baseName = p.basenameWithoutExtension(sourcePath);
       final ext = p.extension(sourcePath);
@@ -362,7 +366,7 @@ extension _HomeScreenActions on _HomeScreenState {
       try {
         if (isCut) {
           final destPath = p.join(targetDir.path, p.basename(sourcePath));
-          if (destPath != sourcePath) {
+          if (!p.equals(p.normalize(destPath), p.normalize(sourcePath))) {
             final finalDestPath = await _resolveUniqueDestinationPath(
               targetDir.path,
               baseName,
@@ -398,10 +402,12 @@ extension _HomeScreenActions on _HomeScreenState {
           await sourceFile.copy(destPath);
           successCount++;
         }
-      } catch (_) {}
+      } catch (_) {
+        failedCount++;
+      }
     }
 
-    if (isCut) {
+    if (isCut && successCount > 0 && failedCount == 0) {
       _refresh(() {
         _clipboardFiles.clear();
         _isCutMode = false;
@@ -410,13 +416,28 @@ extension _HomeScreenActions on _HomeScreenState {
 
     await _startScan();
 
-    _showHomeSnackBar(
-      isCut
-          ? (successCount == 1 ? 'Moved 1 file successfully' : 'Moved $successCount files successfully')
-          : (successCount == 1 ? 'Copied 1 file successfully' : 'Copied $successCount files successfully'),
-      backgroundColor: Colors.green,
-      duration: const Duration(seconds: 2),
-    );
+    if (successCount == 0 && failedCount == 0) {
+      _showHomeSnackBar(
+        'Selected file(s) are already in this folder',
+        duration: const Duration(seconds: 2),
+      );
+    } else if (failedCount > 0) {
+      _showHomeSnackBar(
+        isCut
+            ? 'Moved $successCount file(s), $failedCount failed'
+            : 'Copied $successCount file(s), $failedCount failed',
+        backgroundColor: successCount > 0 ? Colors.orange : Colors.red,
+        duration: const Duration(seconds: 3),
+      );
+    } else {
+      _showHomeSnackBar(
+        isCut
+            ? (successCount == 1 ? 'Moved 1 file successfully' : 'Moved $successCount files successfully')
+            : (successCount == 1 ? 'Copied 1 file successfully' : 'Copied $successCount files successfully'),
+        backgroundColor: Colors.green,
+        duration: const Duration(seconds: 2),
+      );
+    }
   }
 
   void _onFileTap(PdfFileInfo file) {

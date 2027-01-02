@@ -189,6 +189,17 @@ class _SettingsPanelContentState extends State<SettingsPanelContent> {
           onRemoveFolder: _removeHiddenFolder,
           onClearAll: _clearHiddenFolders,
         ),
+        const SizedBox(height: 12),
+        MemoryPerformanceCard(
+          maxMountedCleanTabs: _editorSettings.maxMountedCleanTabs,
+          perTabMemoryCacheMb: _editorSettings.perTabMemoryCacheMb,
+          onMaxTabsChanged: (count) => _updateEditorSettings(
+            _editorSettings.copyWith(maxMountedCleanTabs: count),
+          ),
+          onCacheMbChanged: (mb) => _updateEditorSettings(
+            _editorSettings.copyWith(perTabMemoryCacheMb: mb),
+          ),
+        ),
 
         const SizedBox(height: 22),
 
@@ -198,7 +209,7 @@ class _SettingsPanelContentState extends State<SettingsPanelContent> {
           icon: Icons.info_outline_rounded,
         ),
         const SizedBox(height: 8),
-        const AboutSettingsCard(versionLabel: 'Version 1.6.1'),
+        const AboutSettingsCard(versionLabel: 'Version 1.6.2'),
         const SizedBox(height: 24),
       ],
     );

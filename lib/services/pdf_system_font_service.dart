@@ -388,7 +388,11 @@ class SystemFontResolver implements PdfFontResolver {
       default:
         break;
     }
-    if (query.face.codeUnits.any((c) => c > 127)) {
+    if (query.face.runes.any((r) =>
+        (r >= 0x2E80 && r <= 0x9FFF) ||
+        (r >= 0xAC00 && r <= 0xD7AF) ||
+        (r >= 0xF900 && r <= 0xFAFF) ||
+        (r >= 0xFF00 && r <= 0xFFEF))) {
       return true;
     }
     for (final kw in _cjkKeywords) {

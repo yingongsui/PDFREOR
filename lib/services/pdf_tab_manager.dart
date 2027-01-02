@@ -56,6 +56,7 @@ class PdfTabManager extends ChangeNotifier {
         }
 
         if (restored.isNotEmpty) {
+          bool merged = false;
           if (!_mutatedSinceStart && _openTabs.isEmpty) {
             _openTabs.addAll(restored);
             _activeIndex = savedIndex.clamp(0, _openTabs.length - 1);
@@ -66,9 +67,13 @@ class PdfTabManager extends ChangeNotifier {
             if (missing.isNotEmpty) {
               _openTabs.insertAll(0, missing);
               _activeIndex += missing.length;
+              merged = true;
             }
           }
           notifyListeners();
+          if (merged) {
+            _persistTabs().ignore();
+          }
         }
       }
     } catch (e) {
@@ -152,7 +157,21 @@ class PdfTabManager extends ChangeNotifier {
     ReadingProgressService.instance.renamePath(oldPath, newFile.path);
     final idx = _openTabs.indexWhere((t) => t.path == oldPath);
     if (idx != -1) {
-      _openTabs[idx] = newFile;
+      final dupIdx = _openTabs.indexWhere(
+        (t) => t.path == newFile.path && t.path != oldPath,
+      );
+      if (dupIdx != -1) {
+        _openTabs[dupIdx] = newFile;
+        _openTabs.removeAt(idx);
+        if (_activeIndex == idx) {
+          _activeIndex = dupIdx > idx ? dupIdx - 1 : dupIdx;
+        } else if (_activeIndex > idx) {
+          _activeIndex--;
+        }
+        _activeIndex = _activeIndex.clamp(0, math.max(0, _openTabs.length - 1));
+      } else {
+        _openTabs[idx] = newFile;
+      }
       notifyListeners();
       _persistTabs().ignore();
     }

@@ -39,6 +39,7 @@ class PdfTabContent extends StatefulWidget {
   final VoidCallback? onDirtyChanged;
   final void Function(int currentPage, int totalPages)? onPageInfoChanged;
   final VoidCallback? onFindVisibilityChanged;
+  final VoidCallback? onOutlineChanged;
 
   const PdfTabContent({
     super.key,
@@ -47,6 +48,7 @@ class PdfTabContent extends StatefulWidget {
     this.onDirtyChanged,
     this.onPageInfoChanged,
     this.onFindVisibilityChanged,
+    this.onOutlineChanged,
   });
 
   @override
@@ -177,11 +179,25 @@ class PdfTabContentState extends State<PdfTabContent> {
   bool _isDocumentLoaded = false;
   int _currentPage = 1;
   int _pagesCount = 1;
+  List<pdfrx.PdfOutlineNode> _outlineNodes = const [];
+  bool? _cachedHasOutline;
 
   int get currentPage => _currentPage;
   int get pagesCount => _pagesCount;
+  List<pdfrx.PdfOutlineNode> get outlineNodes => _outlineNodes;
+  bool get hasOutline => _outlineNodes.isNotEmpty || (_cachedHasOutline ?? false);
 
   void jumpToPage(int pageNumber) => _jumpToPage(pageNumber);
+
+  Future<void> goToOutlineNode(pdfrx.PdfOutlineNode node) async {
+    final dest = node.dest;
+    if (dest == null || !_pdfViewerController.isReady) return;
+    await _pdfViewerController.goToDest(dest);
+    if (dest.pageNumber >= 1 && dest.pageNumber <= _pagesCount) {
+      ReadingProgressService.instance.saveLastPage(widget.file.path, dest.pageNumber);
+      widget.onPageInfoChanged?.call(dest.pageNumber, _pagesCount);
+    }
+  }
 
   bool get isFindBarVisible => _isFindBarVisible;
 
@@ -451,6 +467,7 @@ class PdfTabContentState extends State<PdfTabContent> {
     _transformationController = TransformationController();
     _pdfViewerController.addListener(_onPdfMatrixChanged);
     _initialPageNumber = ReadingProgressService.instance.getLastPage(widget.file.path);
+    _cachedHasOutline = ReadingProgressService.instance.getHasOutline(widget.file.path);
     _currentPage = _initialPageNumber;
     _pagesCount = math.max(1, _initialPageNumber);
     _drawingController = DrawingController();
@@ -477,6 +494,8 @@ class PdfTabContentState extends State<PdfTabContent> {
       _useInMemoryCleanBaseRef = false;
       _documentRef = null;
       _isDocumentLoaded = false;
+      _outlineNodes = const [];
+      _cachedHasOutline = ReadingProgressService.instance.getHasOutline(widget.file.path);
       _errorMessage = null;
       _isLoading = true;
       _beginInitialDocumentOpen();
@@ -521,6 +540,10 @@ class PdfTabContentState extends State<PdfTabContent> {
   Future<bool> promptSaveIfDirty() => _promptSaveIfDirty();
 
   bool handleBackPress() {
+    if (_oneShotShape != null) {
+      setState(() => _oneShotShape = null);
+      return true;
+    }
     if (_isFindBarVisible) {
       closeFindBar();
       return true;

@@ -510,6 +510,8 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
       ],
     );
 
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final Widget oneShotBanner = widget.oneShotShape == null
         ? const SizedBox.shrink()
         : Positioned(
@@ -518,42 +520,66 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
             right: 16,
             child: Center(
               child: Material(
-                elevation: 6,
-                borderRadius: BorderRadius.circular(20),
-                color: Theme.of(context).colorScheme.primaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                type: MaterialType.transparency,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface.withValues(
+                      alpha: isDark ? 0.94 : 0.97,
+                    ),
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(
+                      color: theme.colorScheme.primary.withValues(
+                        alpha: isDark ? 0.55 : 0.45,
+                      ),
+                    ),
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        widget.oneShotShape!.icon,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: isDark ? 0.22 : 0.12,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          widget.oneShotShape!.icon,
+                          size: 16,
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 9),
                       Flexible(
                         child: Text(
                           'Drag to draw ${widget.oneShotShape!.label}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onPrimaryContainer,
+                            color: theme.colorScheme.onSurface,
                             fontWeight: FontWeight.w600,
                             fontSize: 13,
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: widget.onCancelOneShotShape,
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      Material(
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.7),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: widget.onCancelOneShotShape,
+                          child: SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 15,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),
@@ -719,6 +745,7 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
             onDragStart: () => widget.controller.beginStrokeDrag(stroke.id),
             onDragUpdate: widget.controller.updateStrokeDrag,
             onDragEnd: widget.controller.endStrokeDrag,
+            onDragCancel: widget.controller.cancelStrokeDrag,
           ),
         ),
       ],
@@ -732,6 +759,7 @@ class _SelectedStrokeDragItem extends StatefulWidget {
   final VoidCallback onDragStart;
   final ValueChanged<Offset> onDragUpdate;
   final VoidCallback onDragEnd;
+  final VoidCallback onDragCancel;
 
   const _SelectedStrokeDragItem({
     super.key,
@@ -740,6 +768,7 @@ class _SelectedStrokeDragItem extends StatefulWidget {
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
+    required this.onDragCancel,
   });
 
   @override
@@ -763,7 +792,11 @@ class _SelectedStrokeDragItemState extends State<_SelectedStrokeDragItem> {
   @override
   void dispose() {
     if (_dragging) {
-      widget.onDragEnd();
+      _dragging = false;
+      final onCancel = widget.onDragCancel;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        onCancel();
+      });
     }
     super.dispose();
   }
