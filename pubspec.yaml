@@ -2,7 +2,7 @@ name: pdfreor
 description: "A fast, responsive PDF reader and stylus annotation editor for Android tablets."
 publish_to: 'none'
 
-version: 3.5.2+3523
+version: 3.5.2+3524
 
 environment:
   sdk: ^3.12.2

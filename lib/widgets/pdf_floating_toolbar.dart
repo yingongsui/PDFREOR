@@ -65,28 +65,78 @@ class PdfFloatingToolbar extends StatefulWidget {
 }
 
 class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
+  static const double _edgeMargin = 8.0;
+  static const double _collapsedHeightEstimate = 48.0;
+  static const double _expandedHeightEstimate = 420.0;
+
+  final GlobalKey _cardKey = GlobalKey();
   late final ValueNotifier<Offset> _positionNotifier;
   late bool _isCollapsed;
   bool _isSavingToolbar = false;
   bool _showSaveSuccess = false;
   Timer? _saveFeedbackTimer;
 
-  Offset _clampPosition(Offset raw, double toolbarWidth, Size screenSize) {
-    final padding = MediaQuery.paddingOf(context);
-    final topMin = math.max(50.0, padding.top + 8.0);
-    final bottomMax = math.max(topMin, screenSize.height - 120.0 - padding.bottom);
-    return Offset(
-      raw.dx.clamp(4.0, math.max(4.0, screenSize.width - toolbarWidth - 4.0)),
-      raw.dy.clamp(topMin, bottomMax),
+  double? _measuredToolbarHeight;
+  bool _measureScheduled = false;
+  Size _lastAreaSize = Size.zero;
+  EdgeInsets _lastPadding = EdgeInsets.zero;
+
+  double _effectiveToolbarHeight() =>
+      _measuredToolbarHeight ??
+      (_isCollapsed ? _collapsedHeightEstimate : _expandedHeightEstimate);
+
+  Offset _clampPosition(
+    Offset raw,
+    double toolbarWidth,
+    double toolbarHeight,
+    Size areaSize,
+    EdgeInsets padding,
+  ) {
+    final minLeft = padding.left + _edgeMargin;
+    final maxLeft = math.max(
+      minLeft,
+      areaSize.width - padding.right - toolbarWidth - _edgeMargin,
     );
+    final minTop = padding.top + _edgeMargin;
+    final maxTop = math.max(
+      minTop,
+      areaSize.height - padding.bottom - toolbarHeight - _edgeMargin,
+    );
+    return Offset(
+      raw.dx.clamp(minLeft, maxLeft),
+      raw.dy.clamp(minTop, maxTop),
+    );
+  }
+
+  void _scheduleMeasureToolbarHeight() {
+    if (_measureScheduled) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      if (!mounted) return;
+      final renderObject = _cardKey.currentContext?.findRenderObject();
+      if (renderObject is RenderBox && renderObject.hasSize) {
+        final nextHeight = renderObject.size.height;
+        if (_measuredToolbarHeight == null ||
+            (nextHeight - _measuredToolbarHeight!).abs() > 0.5) {
+          setState(() => _measuredToolbarHeight = nextHeight);
+        }
+      }
+    });
   }
 
   void _handlePanUpdate(DragUpdateDetails details) {
     _positionNotifier.value = _positionNotifier.value + details.delta;
   }
 
-  void _handlePanEnd(DragEndDetails details, double toolbarWidth, Size screenSize) {
-    final clampedPos = _clampPosition(_positionNotifier.value, toolbarWidth, screenSize);
+  void _handlePanEnd(DragEndDetails details, double toolbarWidth) {
+    final clampedPos = _clampPosition(
+      _positionNotifier.value,
+      toolbarWidth,
+      _effectiveToolbarHeight(),
+      _lastAreaSize,
+      _lastPadding,
+    );
     _positionNotifier.value = clampedPos;
     widget.onPositionChanged?.call(clampedPos);
   }
@@ -116,19 +166,19 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
     }
     if (oldWidget.initialIsCollapsed != widget.initialIsCollapsed) {
       _isCollapsed = widget.initialIsCollapsed;
+      _measuredToolbarHeight = null;
     }
   }
 
 
   Widget _buildDraggableHandle({
     required double toolbarWidth,
-    required Size screenSize,
     required Widget child,
   }) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onPanUpdate: _handlePanUpdate,
-      onPanEnd: (d) => _handlePanEnd(d, toolbarWidth, screenSize),
+      onPanEnd: (d) => _handlePanEnd(d, toolbarWidth),
       child: child,
     );
   }
@@ -136,48 +186,65 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final screenSize = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
     final toolbarWidth = _isCollapsed ? 48.0 : 54.0;
     final isDualInput = widget.isStylusDetected &&
         (widget.activeTool == EditorTool.pen ||
             widget.activeTool == EditorTool.select ||
             widget.isEraserActive);
 
-    final toolbarCard = Material(
-        elevation: 8,
-        shadowColor: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.5 : 0.18),
-        borderRadius: BorderRadius.circular(28),
-        color: theme.colorScheme.surface.withValues(alpha: 0.96),
-        child: Container(
-          width: toolbarWidth,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
-              width: 1.0,
+    return Positioned.fill(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final areaSize = Size(constraints.maxWidth, constraints.maxHeight);
+          _lastAreaSize = areaSize;
+          _lastPadding = padding;
+
+          final maxBodyHeight = math.max(
+            80.0,
+            math.min(
+              areaSize.height - padding.vertical - 56.0,
+              areaSize.height * 0.85,
             ),
-          ),
-          child: _isCollapsed
-              ? _buildDraggableHandle(
-                  toolbarWidth: toolbarWidth,
-                  screenSize: screenSize,
-                  child: IconButton(
-                    icon: const Icon(Icons.edit_note_rounded),
-                    tooltip: 'Expand Tools',
-                    onPressed: () {
-                      setState(() => _isCollapsed = false);
-                      widget.onCollapsedChanged?.call(false);
-                    },
-                  ),
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Top Drag Handle (isolated gesture recognizer)
-                    _buildDraggableHandle(
+          );
+
+          final toolbarCard = Material(
+            key: _cardKey,
+            elevation: 8,
+            shadowColor: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.5 : 0.18),
+            borderRadius: BorderRadius.circular(28),
+            color: theme.colorScheme.surface.withValues(alpha: 0.96),
+            child: Container(
+              width: toolbarWidth,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  width: 1.0,
+                ),
+              ),
+              child: _isCollapsed
+                  ? _buildDraggableHandle(
                       toolbarWidth: toolbarWidth,
-                      screenSize: screenSize,
-                      child: Container(
+                      child: IconButton(
+                        icon: const Icon(Icons.edit_note_rounded),
+                        tooltip: 'Expand Tools',
+                        onPressed: () {
+                          setState(() {
+                            _isCollapsed = false;
+                            _measuredToolbarHeight = null;
+                          });
+                          widget.onCollapsedChanged?.call(false);
+                        },
+                      ),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Top Drag Handle (isolated gesture recognizer)
+                        _buildDraggableHandle(
+                          toolbarWidth: toolbarWidth,
+                          child: Container(
                         width: toolbarWidth,
                         height: 24,
                         alignment: Alignment.center,
@@ -196,7 +263,7 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
                     // Scrollable Tool Body (free from parent pan interception)
                     ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxHeight: screenSize.height * 0.70,
+                        maxHeight: maxBodyHeight,
                       ),
                       child: SingleChildScrollView(
                         scrollDirection: Axis.vertical,
@@ -439,7 +506,10 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
                                 icon: const Icon(Icons.close_fullscreen_rounded, size: 16),
                                 tooltip: 'Minimize',
                                 onPressed: () {
-                                  setState(() => _isCollapsed = true);
+                                  setState(() {
+                                    _isCollapsed = true;
+                                    _measuredToolbarHeight = null;
+                                  });
                                   widget.onCollapsedChanged?.call(true);
                                 },
                               ),
@@ -451,7 +521,6 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
                     // Bottom Drag Handle (isolated gesture recognizer)
                     _buildDraggableHandle(
                       toolbarWidth: toolbarWidth,
-                      screenSize: screenSize,
                       child: Container(
                         width: toolbarWidth,
                         height: 18,
@@ -469,20 +538,36 @@ class _PdfFloatingToolbarState extends State<PdfFloatingToolbar> {
                     ),
                   ],
                 ),
-        ),
-      );
+            ),
+          );
 
-    return ValueListenableBuilder<Offset>(
-      valueListenable: _positionNotifier,
-      child: toolbarCard,
-      builder: (context, pos, child) {
-        final clamped = _clampPosition(pos, toolbarWidth, screenSize);
-        return Positioned(
-          left: clamped.dx,
-          top: clamped.dy,
-          child: child!,
-        );
-      },
+          _scheduleMeasureToolbarHeight();
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              ValueListenableBuilder<Offset>(
+                valueListenable: _positionNotifier,
+                child: toolbarCard,
+                builder: (context, pos, child) {
+                  final clamped = _clampPosition(
+                    pos,
+                    toolbarWidth,
+                    _effectiveToolbarHeight(),
+                    areaSize,
+                    padding,
+                  );
+                  return Positioned(
+                    left: clamped.dx,
+                    top: clamped.dy,
+                    child: child!,
+                  );
+                },
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 
