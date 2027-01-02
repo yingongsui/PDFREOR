@@ -7,10 +7,12 @@ import 'canvas_item_shared.dart';
 
 class _LatexQuickOperatorsStrip extends StatelessWidget {
   final Color accentColor;
+  final Color chipColor;
   final ValueChanged<String> onInsert;
 
   const _LatexQuickOperatorsStrip({
     required this.accentColor,
+    required this.chipColor,
     required this.onInsert,
   });
 
@@ -22,9 +24,8 @@ class _LatexQuickOperatorsStrip extends StatelessWidget {
         builder: (context, settings, _) {
           final ops = settings.latexQuickOperators;
           if (ops.isEmpty) return const SizedBox.shrink();
-          return Container(
-            height: 52,
-            margin: const EdgeInsets.only(bottom: 4),
+          return SizedBox(
+            height: 46,
             child: ShaderMask(
               shaderCallback: (rect) => const LinearGradient(
                 begin: Alignment.centerLeft,
@@ -43,7 +44,7 @@ class _LatexQuickOperatorsStrip extends StatelessWidget {
                 physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.symmetric(horizontal: 2),
                 itemCount: ops.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 5),
+                separatorBuilder: (_, _) => const SizedBox(width: 6),
                 itemBuilder: (context, idx) {
                   final op = ops[idx];
                   return Tooltip(
@@ -51,20 +52,16 @@ class _LatexQuickOperatorsStrip extends StatelessWidget {
                     waitDuration: const Duration(milliseconds: 450),
                     child: InkWell(
                       canRequestFocus: false,
-                      borderRadius: BorderRadius.circular(5),
+                      borderRadius: BorderRadius.circular(9),
                       onTap: () => onInsert(op),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
+                          horizontal: 10,
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: accentColor.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(5),
-                          border: Border.all(
-                            color: accentColor.withValues(alpha: 0.22),
-                            width: 1,
-                          ),
+                          color: chipColor,
+                          borderRadius: BorderRadius.circular(9),
                         ),
                         alignment: Alignment.center,
                         child: Math.tex(
@@ -131,6 +128,7 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
   late double _fontSize;
   late double _width;
   bool _isDeleting = false;
+  bool _isResizing = false;
 
   Offset? _dragOrigPosition;
   double? _dragOrigWidth;
@@ -289,17 +287,30 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
     super.dispose();
   }
 
+  void _setResizing(bool value) {
+    if (_isResizing == value || !mounted) return;
+    setState(() => _isResizing = value);
+  }
+
   Widget _buildResizeHandle({
     required bool isScreenSpace,
     required double docScale,
+    required double borderWidth,
   }) {
     final visualScale = isScreenSpace ? 1.0 : docScale;
     final touchW = 48.0 / visualScale;
     final touchH = 56.0 / visualScale;
-    Widget handle = Center(
+    final activeColor = Theme.of(context).colorScheme.primary;
+    final isDarkCard = isScreenSpace && widget.textBox.color.computeLuminance() > 0.65;
+    final haloColor = (isDarkCard ? Colors.black : Colors.white).withValues(alpha: 0.85);
+    Widget handle = MouseRegion(
+      cursor: SystemMouseCursors.resizeLeftRight,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onPanStart: (_) => _startLayoutDrag(),
+        onPanStart: (_) {
+          _startLayoutDrag();
+          _setResizing(true);
+        },
         onPanUpdate: (details) {
           // Inside Transform.scale(1/scale) (editing mode), details.delta is
           // in screen pixels and must be divided by scale to get doc units.
@@ -315,32 +326,29 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
             _width,
           );
         },
-        onPanEnd: (_) => _commitLayoutDrag(),
-        onPanCancel: _commitLayoutDrag,
+        onPanEnd: (_) {
+          _setResizing(false);
+          _commitLayoutDrag();
+        },
+        onPanCancel: () {
+          _setResizing(false);
+          _commitLayoutDrag();
+        },
         child: Container(
           width: touchW,
-          height: touchH,
+          constraints: BoxConstraints(minHeight: touchH),
           alignment: Alignment.center,
           color: Colors.transparent,
-          child: Container(
-            width: 7.0 / visualScale,
-            height: 28.0 / visualScale,
-            decoration: BoxDecoration(
-              color: widget.isEditing
-                  ? widget.textBox.color
-                  : widget.textBox.color.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(4.0 / visualScale),
-              border: Border.all(
-                color: Colors.white,
-                width: math.max(1.0, 1.5 / visualScale),
+          child: AnimatedOpacity(
+            opacity: _isResizing ? 1.0 : 0.0,
+            duration: const Duration(milliseconds: 100),
+            child: CustomPaint(
+              size: Size(28.0 / visualScale, 16.0 / visualScale),
+              painter: _ResizeChevronsPainter(
+                color: activeColor,
+                haloColor: haloColor,
+                scale: visualScale,
               ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black26,
-                  blurRadius: 3,
-                  offset: Offset(0, 1),
-                ),
-              ],
             ),
           ),
         ),
@@ -353,7 +361,7 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
       );
     }
     return Positioned(
-      right: -touchW * 0.5,
+      right: -touchW * 0.5 + borderWidth * 0.5,
       top: 0,
       bottom: 0,
       child: handle,
@@ -361,149 +369,223 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
   }
 
   Widget _buildEditingCard(double scale) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
     final isLightInk = widget.textBox.color.computeLuminance() > 0.65;
+    final isLatex = widget.textBox.isLatex;
+
     final cardBg = isLightInk
-        ? const Color(0xFF1F2329).withValues(alpha: 0.96)
-        : Colors.white.withValues(alpha: 0.96);
-    final previewBg = isLightInk
-        ? Colors.white.withValues(alpha: 0.06)
-        : Colors.black.withValues(alpha: 0.04);
-    final hintColor = isLightInk ? Colors.white54 : Colors.black38;
+        ? const Color(0xFF1B1F26).withValues(alpha: 0.96)
+        : Colors.white.withValues(alpha: 0.97);
+    final subSurface = isLightInk
+        ? Colors.white.withValues(alpha: 0.07)
+        : const Color(0xFFF3F6FA);
+    final chipBg = isLightInk
+        ? primary.withValues(alpha: 0.16)
+        : primary.withValues(alpha: 0.09);
+    final mutedText = isLightInk ? Colors.white54 : const Color(0xFF64748B);
+    final gripColor = isLightInk
+        ? Colors.white.withValues(alpha: 0.28)
+        : const Color(0xFF94A3B8).withValues(alpha: 0.45);
+    final cardBorderWidth = _isResizing ? 1.6 : 1.2;
+    final cardBorderColor = _isResizing
+        ? primary
+        : primary.withValues(alpha: isLightInk ? 0.55 : 0.45);
+    final chipTextColor = isLightInk
+        ? Color.lerp(primary, Colors.white, 0.35)!
+        : primary;
+    final warningColor =
+        isLightInk ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+
     // Match the on-screen width of the annotation box while keeping a
     // comfortable minimum width in logical screen pixels for editing UI.
-    final minEditWidth = widget.textBox.isLatex ? 300.0 : 180.0;
+    final minEditWidth = isLatex ? 300.0 : 180.0;
     final editingWidth = math.max(_width * scale, minEditWidth);
+
+    final activeFont = isLatex ? AppFontFamily.monospace : widget.textBoxFont;
+
+    final textFieldWidget = TextField(
+      controller: _textController,
+      focusNode: _focusNode,
+      autofocus: true,
+      maxLines: null,
+      autocorrect: !isLatex,
+      enableSuggestions: !isLatex,
+      textCapitalization: isLatex
+          ? TextCapitalization.none
+          : TextCapitalization.sentences,
+      keyboardType: TextInputType.multiline,
+      textInputAction: TextInputAction.newline,
+      cursorColor: widget.textBox.color,
+      style: TextStyle(
+        color: widget.textBox.color,
+        fontSize: isLatex
+            ? math.max(13.0, _fontSize * 0.85)
+            : _fontSize,
+        fontWeight: isLatex ? FontWeight.w500 : FontWeight.w600,
+        height: 1.32,
+        fontFamily: activeFont.fontFamily,
+        fontFamilyFallback: activeFont.fontFamilyFallback,
+      ),
+      decoration: InputDecoration(
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 2),
+        border: InputBorder.none,
+        hintText: isLatex
+            ? r'Type LaTeX (e.g. \frac{a}{b})'
+            : 'Type text...',
+        hintStyle: TextStyle(
+          color: mutedText,
+          fontSize: isLatex
+              ? math.max(12.0, _fontSize * 0.78)
+              : _fontSize,
+          fontWeight: FontWeight.w400,
+        ),
+      ),
+      onChanged: (val) {
+        widget.onUpdate(val, _position, _fontSize, _width);
+      },
+    );
 
     final textInput = Container(
       width: editingWidth,
       decoration: BoxDecoration(
         color: cardBg,
-        border: Border.all(color: widget.textBox.color, width: 2.0),
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: const [
+        border: Border.all(
+          color: cardBorderColor,
+          width: cardBorderWidth,
+        ),
+        borderRadius: BorderRadius.circular(isLatex ? 16 : 14),
+        boxShadow: [
           BoxShadow(
-            color: Colors.black26,
-            blurRadius: 6,
-            offset: Offset(0, 2),
+            color: Colors.black.withValues(alpha: isLightInk ? 0.30 : 0.12),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isLightInk ? 0.14 : 0.05),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
           ),
         ],
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        6,
+        16,
+        isLatex ? 12 : 10,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onPanStart: (_) => _startLayoutDrag(),
-                onPanUpdate: (details) {
-                  // Inside Transform.scale(1/scale), details.delta is in screen
-                  // pixels; divide by current scale to move in doc space 1:1.
-                  _position += details.delta / _currentScale;
-                  widget.onUpdate(
-                    _textController.text,
-                    _position,
-                    _fontSize,
-                    _width,
-                  );
-                },
-                onPanEnd: (_) => _commitLayoutDrag(),
-                onPanCancel: _commitLayoutDrag,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: widget.textBox.color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.drag_indicator_rounded,
-                        size: 13,
-                        color: widget.textBox.color,
+          // Entire top header acts as the drag handle.
+          MouseRegion(
+            cursor: SystemMouseCursors.move,
+            child: GestureDetector(
+              key: const ValueKey('text_box_drag_handle'),
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (_) => _startLayoutDrag(),
+              onPanUpdate: (details) {
+                // Inside Transform.scale(1/scale), details.delta is in screen
+                // pixels; divide by current scale to move in doc space 1:1.
+                _position += details.delta / _currentScale;
+                widget.onUpdate(
+                  _textController.text,
+                  _position,
+                  _fontSize,
+                  _width,
+                );
+              },
+              onPanEnd: (_) => _commitLayoutDrag(),
+              onPanCancel: _commitLayoutDrag,
+              child: Padding(
+                padding: EdgeInsets.only(top: 2, bottom: isLatex ? 8 : 6),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: gripColor,
+                        borderRadius: BorderRadius.circular(2),
                       ),
-                      const SizedBox(width: 2),
-                      Text(
-                        'Drag',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: widget.textBox.color,
+                    ),
+                    if (isLatex)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: chipBg,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.functions_rounded,
+                                size: 12,
+                                color: chipTextColor,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                'LaTeX',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: chipTextColor,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
-              if (widget.textBox.isLatex) ...[
-                const SizedBox(width: 5),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: widget.textBox.color.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.functions_rounded,
-                        size: 12,
-                        color: widget.textBox.color,
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        'LaTeX',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: widget.textBox.color,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
-          if (widget.textBox.isLatex) ...[
-            const SizedBox(height: 6),
+          if (isLatex) ...[
             ValueListenableBuilder<String>(
               valueListenable: _latexTextNotifier,
               builder: (context, textValue, _) {
                 final raw = textValue.trim();
                 return Container(
-                  constraints: const BoxConstraints(minHeight: 38),
+                  constraints: const BoxConstraints(minHeight: 44),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
+                    horizontal: 12,
+                    vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: previewBg,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(
-                      color: widget.textBox.color.withValues(alpha: 0.25),
-                      width: 1,
-                    ),
+                    color: subSurface,
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Center(
                     child: raw.isEmpty
-                        ? Text(
-                            'Preview',
-                            style: TextStyle(
-                              color: hintColor,
-                              fontSize: 12,
-                              fontStyle: FontStyle.italic,
-                            ),
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.functions_rounded,
+                                size: 14,
+                                color: mutedText.withValues(alpha: 0.7),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Preview',
+                                style: TextStyle(
+                                  color: mutedText,
+                                  fontSize: 12,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                            ],
                           )
                         : SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
@@ -514,24 +596,34 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                                 fontSize: _fontSize,
                               ),
                               mathStyle: MathStyle.display,
-                              onErrorFallback: (_) => Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.info_outline_rounded,
-                                    size: 14,
-                                    color: Colors.amber.shade700,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Incomplete syntax',
-                                    style: TextStyle(
-                                      color: Colors.amber.shade700,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
+                              onErrorFallback: (_) => Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: warningColor.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 13,
+                                      color: warningColor,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Incomplete syntax',
+                                      style: TextStyle(
+                                        color: warningColor,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -539,60 +631,23 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
                 );
               },
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             _LatexQuickOperatorsStrip(
-              accentColor: widget.textBox.color,
+              accentColor: chipTextColor,
+              chipColor: chipBg,
               onInsert: _insertOperator,
             ),
-          ],
-          const SizedBox(height: 4),
-          TextField(
-            controller: _textController,
-            focusNode: _focusNode,
-            autofocus: true,
-            maxLines: null,
-            autocorrect: !widget.textBox.isLatex,
-            enableSuggestions: !widget.textBox.isLatex,
-            textCapitalization: widget.textBox.isLatex
-                ? TextCapitalization.none
-                : TextCapitalization.sentences,
-            keyboardType: TextInputType.multiline,
-            textInputAction: TextInputAction.newline,
-            cursorColor: widget.textBox.color,
-            style: TextStyle(
-              color: widget.textBox.color,
-              fontSize: widget.textBox.isLatex
-                  ? math.max(13.0, _fontSize * 0.85)
-                  : _fontSize,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
-              fontFamily: (widget.textBox.isLatex
-                      ? AppFontFamily.monospace
-                      : widget.textBoxFont)
-                  .fontFamily,
-              fontFamilyFallback: (widget.textBox.isLatex
-                      ? AppFontFamily.monospace
-                      : widget.textBoxFont)
-                  .fontFamilyFallback,
-            ),
-            decoration: InputDecoration(
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(vertical: 4),
-              border: InputBorder.none,
-              hintText: widget.textBox.isLatex
-                  ? r'Type LaTeX (e.g. \frac{a}{b})'
-                  : 'Type text...',
-              hintStyle: TextStyle(
-                color: hintColor,
-                fontSize: widget.textBox.isLatex
-                    ? math.max(12.0, _fontSize * 0.78)
-                    : _fontSize,
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: subSurface,
+                borderRadius: BorderRadius.circular(10),
               ),
+              child: textFieldWidget,
             ),
-            onChanged: (val) {
-              widget.onUpdate(val, _position, _fontSize, _width);
-            },
-          ),
+          ] else
+            textFieldWidget,
         ],
       ),
     );
@@ -612,7 +667,11 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
               child: textInput,
             ),
           ),
-          _buildResizeHandle(isScreenSpace: true, docScale: scale),
+          _buildResizeHandle(
+            isScreenSpace: true,
+            docScale: scale,
+            borderWidth: cardBorderWidth,
+          ),
         ],
       ),
     );
@@ -635,15 +694,23 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
       return const SizedBox.shrink();
     }
 
+    final scale = _currentScale;
+    final activeBorderColor = Theme.of(context).colorScheme.primary;
+    final borderWidth = _isResizing ? math.max(1.0, 1.5 / scale) : 1.0;
     final displayedWidget = Container(
       width: _width,
-      padding: EdgeInsets.symmetric(horizontal: 6, vertical: widget.textBox.isLatex ? 4.8 : 3.6),
+      padding: EdgeInsets.symmetric(
+        horizontal: 6,
+        vertical: widget.textBox.isLatex ? 4.8 : 3.6,
+      ),
       decoration: BoxDecoration(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(4),
         border: Border.all(
-          color: widget.textBox.color.withValues(alpha: 0.3),
-          width: 1.0,
+          color: _isResizing
+              ? activeBorderColor
+              : widget.textBox.color.withValues(alpha: 0.3),
+          width: borderWidth,
         ),
       ),
       child: widget.textBox.isLatex
@@ -705,8 +772,69 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
       clipBehavior: Clip.none,
       children: [
         textContent,
-        _buildResizeHandle(isScreenSpace: false, docScale: _currentScale),
+        _buildResizeHandle(
+          isScreenSpace: false,
+          docScale: scale,
+          borderWidth: borderWidth,
+        ),
       ],
     );
+  }
+}
+
+/// Draws a crisp symmetrical `<   >` chevron pair straddling the box's right
+/// border so the border itself forms the center `|` of a `<|>` resize cue.
+class _ResizeChevronsPainter extends CustomPainter {
+  final Color color;
+  final Color haloColor;
+  final double scale;
+
+  const _ResizeChevronsPainter({
+    required this.color,
+    required this.haloColor,
+    required this.scale,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.5;
+    final gap = 5.5 / scale;
+    final armX = 4.5 / scale;
+    final armY = 5.0 / scale;
+
+    final path = Path()
+      // Left chevron `<`
+      ..moveTo(cx - gap, cy - armY)
+      ..lineTo(cx - gap - armX, cy)
+      ..lineTo(cx - gap, cy + armY)
+      // Right chevron `>`
+      ..moveTo(cx + gap, cy - armY)
+      ..lineTo(cx + gap + armX, cy)
+      ..lineTo(cx + gap, cy + armY);
+
+    final haloPaint = Paint()
+      ..color = haloColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.0 / scale
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final fgPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0 / scale
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(path, haloPaint);
+    canvas.drawPath(path, fgPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ResizeChevronsPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.haloColor != haloColor ||
+        oldDelegate.scale != scale;
   }
 }
