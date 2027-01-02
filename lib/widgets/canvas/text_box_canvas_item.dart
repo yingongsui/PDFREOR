@@ -147,7 +147,7 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
     super.initState();
     _position = widget.textBox.position;
     _fontSize = widget.textBox.fontSize;
-    _width = widget.textBox.width ?? (widget.textBox.isLatex ? 250.0 : 220.0);
+    _width = widget.textBox.width ?? (widget.textBox.isLatex ? 300.0 : 220.0);
     _textController = TextEditingController(text: widget.textBox.text);
     _latexTextNotifier = ValueNotifier<String>(widget.textBox.text);
     _textController.addListener(_syncLatexTextNotifier);
@@ -298,10 +298,6 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
   }) {
     final visualScale = isScreenSpace ? 1.0 : docScale;
     final touchW = 48.0 / visualScale;
-    final touchH = 56.0 / visualScale;
-    final activeColor = Theme.of(context).colorScheme.primary;
-    final isDarkCard = isScreenSpace && widget.textBox.color.computeLuminance() > 0.65;
-    final haloColor = (isDarkCard ? Colors.black : Colors.white).withValues(alpha: 0.85);
     Widget handle = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onPanStart: (_) {
@@ -333,21 +329,7 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
       },
       child: Container(
         width: touchW,
-        constraints: BoxConstraints(minHeight: touchH),
-        alignment: Alignment.center,
         color: Colors.transparent,
-        child: AnimatedOpacity(
-          opacity: _isResizing ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 100),
-          child: CustomPaint(
-            size: Size(28.0 / visualScale, 16.0 / visualScale),
-            painter: _ResizeChevronsPainter(
-              color: activeColor,
-              haloColor: haloColor,
-              scale: visualScale,
-            ),
-          ),
-        ),
       ),
     );
     if (isScreenSpace) {
@@ -464,9 +446,9 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
         ],
       ),
       padding: EdgeInsets.fromLTRB(
-        isLatex ? 12 : 12,
+        12,
         6,
-        isLatex ? 12 : 12,
+        12,
         isLatex ? 12 : 10,
       ),
       child: Column(
@@ -754,65 +736,8 @@ class _TextBoxCanvasItemState extends State<TextBoxCanvasItem> {
       clipBehavior: Clip.none,
       children: [
         textContent,
-        _buildResizeHandle(isScreenSpace: false, docScale: _currentScale),
+        _buildResizeHandle(isScreenSpace: false, docScale: scale),
       ],
     );
-  }
-}
-
-/// Draws a crisp symmetrical `<   >` chevron pair straddling the box's right
-/// border so the border itself forms the center `|` of a `<|>` resize cue.
-class _ResizeChevronsPainter extends CustomPainter {
-  final Color color;
-  final Color haloColor;
-  final double scale;
-
-  const _ResizeChevronsPainter({
-    required this.color,
-    required this.haloColor,
-    required this.scale,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cx = size.width * 0.5;
-    final cy = size.height * 0.5;
-    final gap = 5.5 / scale;
-    final armX = 4.5 / scale;
-    final armY = 5.0 / scale;
-
-    final path = Path()
-      // Left chevron `<`
-      ..moveTo(cx - gap, cy - armY)
-      ..lineTo(cx - gap - armX, cy)
-      ..lineTo(cx - gap, cy + armY)
-      // Right chevron `>`
-      ..moveTo(cx + gap, cy - armY)
-      ..lineTo(cx + gap + armX, cy)
-      ..lineTo(cx + gap, cy + armY);
-
-    final haloPaint = Paint()
-      ..color = haloColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.0 / scale
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final fgPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0 / scale
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    canvas.drawPath(path, haloPaint);
-    canvas.drawPath(path, fgPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _ResizeChevronsPainter oldDelegate) {
-    return oldDelegate.color != color ||
-        oldDelegate.haloColor != haloColor ||
-        oldDelegate.scale != scale;
   }
 }

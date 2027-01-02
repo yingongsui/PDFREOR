@@ -754,7 +754,6 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
           child: _SelectedStrokeDragItem(
             key: ValueKey('stroke_drag_${stroke.id}'),
             stroke: stroke,
-            transformationController: widget.transformationController,
             onDragStart: () => widget.controller.beginStrokeDrag(stroke.id),
             onDragUpdate: widget.controller.updateStrokeDrag,
             onDragEnd: widget.controller.endStrokeDrag,
@@ -772,7 +771,6 @@ class _PdfEditorCanvasState extends State<PdfEditorCanvas> {
 
 class _SelectedStrokeDragItem extends StatefulWidget {
   final DrawingStroke stroke;
-  final TransformationController? transformationController;
   final VoidCallback onDragStart;
   final ValueChanged<Offset> onDragUpdate;
   final VoidCallback onDragEnd;
@@ -781,7 +779,6 @@ class _SelectedStrokeDragItem extends StatefulWidget {
   const _SelectedStrokeDragItem({
     super.key,
     required this.stroke,
-    this.transformationController,
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
